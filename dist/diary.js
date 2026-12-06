@@ -1,0 +1,479 @@
+// Food diary: meal sections, calorie budget, quick tools, exercise, water, notes.
+// Food entries live in app.js `data.foods` (same storage as before); everything else in KEY.
+(() => {
+  const section = document.getElementById('food');
+  const root = document.getElementById('diary');
+  const summary = document.getElementById('stats');
+  const dateInput = document.getElementById('food-date');
+  if (!section || !root || !summary || !dateInput) return;
+
+  const KEY = 'form-diary-v1';
+  const MEALS = [['Breakfast', 'Breakfast'], ['Lunch', 'Lunch'], ['Dinner', 'Dinner'], ['Snack', 'Snacks']];
+  const NUTRIENTS = [['calories', 'Calories', 'kcal'], ['carbs', 'Carbs', 'g'], ['fat', 'Fat', 'g'], ['protein', 'Protein', 'g']];
+  const KEYS = NUTRIENTS.map(n => n[0]);
+  const GLASS_ML = 250;
+  const WATER_GOAL_ML = 2000;
+
+  const defaults = { water: {}, notes: {}, burned: [], myFoods: [], completed: {}, goals: { auto: true, calories: 2000, weekly: 0, carbs: 50, fat: 30, protein: 20 } };
+  let store = structuredClone(defaults);
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY));
+    if (saved && typeof saved === 'object') store = { ...store, ...saved, goals: { ...store.goals, ...(saved.goals || {}) } };
+  } catch {}
+  for (const k of ['water', 'notes', 'completed']) if (!store[k] || typeof store[k] !== 'object' || Array.isArray(store[k])) store[k] = {};
+  for (const k of ['burned', 'myFoods']) if (!Array.isArray(store[k])) store[k] = [];
+
+  function persist() {
+    try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { toast('Storage unavailable. Export your data before closing.'); }
+  }
+
+  function el(tag, props = {}, ...kids) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (v === false || v == null) continue;
+      if (k === 'class') node.className = v;
+      else if (k === 'text') node.textContent = v;
+      else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, v === true ? '' : v);
+    }
+    node.append(...kids.filter(x => x != null && x !== false));
+    return node;
+  }
+  const r1 = n => Math.round((Number(n) || 0) * 10) / 10;
+  const kcal = n => Math.round(Number(n) || 0).toLocaleString('en-IN');
+  const num = (n, key) => key === 'calories' ? kcal(n) : String(Math.round(Number(n) || 0));
+  const pad = n => String(n).padStart(2, '0');
+  const iso = dt => `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+  const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const shift = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+  const day = () => dateInput.value || localDate();
+  const mealLabel = m => (MEALS.find(x => x[0] === m) || [m, m])[1];
+  const sum = list => Object.fromEntries(KEYS.map(k => [k, list.reduce((n, x) => n + (Number(x[k]) || 0), 0)]));
+  const foodsFor = d => data.foods.filter(f => f.date === d);
+
+  // ---------- goals ----------
+  function maintenance() {
+    try {
+      const v = JSON.parse(localStorage.getItem('form-maintenance-v1'));
+      const w = Number(v?.weight), h = Number(v?.height), a = Number(v?.age);
+      if (!w || !h || !a) return null;
+      const bmr = v.sex === 'female' ? 447.593 + 9.247 * w + 3.098 * h - 4.33 * a : 88.362 + 13.397 * w + 4.799 * h - 5.677 * a;
+      return { tdee: bmr * Number(v.activity || 1.2), weight: w };
+    } catch { return null; }
+  }
+  function goals() {
+    const g = store.goals, m = maintenance();
+    const cal = Math.max(0, Math.round(g.auto && m ? m.tdee + Number(g.weekly || 0) * 7700 / 7 : Number(g.calories) || 2000));
+    return { calories: cal, carbs: cal * g.carbs / 100 / 4, fat: cal * g.fat / 100 / 9, protein: cal * g.protein / 100 / 4 };
+  }
+
+  // ---------- entries ----------
+  function applyServings(entry) { for (const k of KEYS) entry[k] = r1(entry.base[k] * entry.servings); return entry; }
+  function baseOf(f) {
+    if (f.base) return f.base;
+    const s = Number(f.servings) || 1;
+    return Object.fromEntries(KEYS.map(k => [k, (Number(f[k]) || 0) / s]));
+  }
+  function addEntry(meal, food, servings, extra = {}) {
+    const entry = applyServings({ id: crypto.randomUUID(), date: day(), meal, name: food.name, serving: food.serving || '1 serving', servings, base: { ...food.base }, ...extra });
+    data.foods.push(entry);
+    return entry;
+  }
+  function copyMeal(from, to, meal) {
+    const items = foodsFor(from).filter(f => f.meal === meal);
+    for (const f of items) data.foods.push({ ...f, base: baseOf(f), servings: Number(f.servings) || 1, serving: f.serving || '1 serving', id: crypto.randomUUID(), date: to });
+    return items.length;
+  }
+  function recentFoods() {
+    const seen = new Set(), out = [];
+    for (let i = data.foods.length - 1; i >= 0; i--) {
+      const f = data.foods[i];
+      if (f.quick) continue;
+      const key = `${f.name}|${f.serving || ''}`.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ name: f.name, serving: f.serving || '1 serving', base: baseOf(f), source: 'Recent' });
+    }
+    return out;
+  }
+
+  // ---------- layout ----------
+  summary.className = 'diary-summary';
+  const nav = { label: document.getElementById('day-label') };
+  document.getElementById('day-prev').onclick = () => { dateInput.value = shift(day(), -1); render(); };
+  document.getElementById('day-next').onclick = () => { dateInput.value = shift(day(), 1); render(); };
+  dateInput.addEventListener('change', render);
+
+  const mealsWrap = el('div', { class: 'diary-card diary-table-wrap' });
+  const exerciseWrap = el('div', { class: 'diary-card diary-table-wrap' });
+  const waterWrap = el('div', { class: 'diary-card diary-water' });
+  const notesArea = el('textarea', { id: 'diary-notes', maxlength: '2000', placeholder: 'How did today go? Cravings, energy, sleep…', 'aria-label': 'Food notes for this day' });
+  const notesWrap = el('div', { class: 'diary-card diary-notes' }, el('h3', { text: "Today's food notes" }), notesArea);
+  const completeWrap = el('div', { class: 'diary-complete' });
+  const goalsCalc = el('details', { class: 'diary-card diary-calc' }, el('summary', { text: 'Maintenance calorie calculator' }));
+  root.append(mealsWrap, el('div', { class: 'diary-split' }, waterWrap, notesWrap), exerciseWrap, completeWrap, goalsCalc);
+
+  let notesTimer;
+  notesArea.addEventListener('input', () => {
+    clearTimeout(notesTimer);
+    const d = day();
+    notesTimer = setTimeout(() => { if (notesArea.value.trim()) store.notes[d] = notesArea.value; else delete store.notes[d]; persist(); }, 400);
+  });
+
+  // maintenance.js (loaded later by model.js) inserts its card before #stats; tuck it into the collapsible panel.
+  function adoptMaintenance() {
+    const card = document.querySelector('.maintenance-card');
+    if (!card) return false;
+    goalsCalc.append(card);
+    document.getElementById('maintenance-form')?.addEventListener('submit', () => setTimeout(render));
+    return true;
+  }
+  if (!adoptMaintenance()) {
+    const obs = new MutationObserver(() => { if (adoptMaintenance()) { obs.disconnect(); render(); } });
+    obs.observe(section, { childList: true, subtree: true });
+  }
+
+  function headRow(first) {
+    return el('tr', { class: 'diary-cols' }, el('th', { scope: 'col', text: first }),
+      ...NUTRIENTS.map(([, label, unit]) => el('th', { scope: 'col' }, label, el('small', { text: unit }))), el('th', { 'aria-label': 'Actions' }));
+  }
+  function numCells(values, cls) { return KEYS.map(k => el('td', { class: cls, text: num(values[k], k) })); }
+
+  function renderSummary(d) {
+    const g = goals(), food = sum(foodsFor(d)).calories;
+    const burned = store.burned.filter(b => b.date === d).reduce((n, b) => n + b.calories, 0);
+    const remaining = g.calories - food + burned;
+    const cell = (value, label, cls = '') => el('div', { class: `sum-cell ${cls}` }, el('strong', { text: kcal(value) }), el('span', { text: label }));
+    const op = s => el('div', { class: 'sum-op', 'aria-hidden': 'true', text: s });
+    const totals = sum(foodsFor(d));
+    const bars = el('div', { class: 'sum-macros' }, ...NUTRIENTS.slice(1).map(([k, label]) => {
+      const pct = g[k] ? Math.min(100, totals[k] / g[k] * 100) : 0;
+      return el('div', { class: `sum-macro${totals[k] > g[k] ? ' over' : ''}` },
+        el('div', { class: 'sum-macro-top' }, el('span', { text: label }), el('b', { text: `${Math.round(totals[k])} / ${Math.round(g[k])} g` })),
+        el('div', { class: 'bar', role: 'progressbar', 'aria-label': `${label} progress`, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(pct)) }, el('i', { style: `width:${pct}%` })));
+    }));
+    summary.replaceChildren(
+      el('div', { class: 'sum-head' }, el('span', { class: 'eyebrow', text: 'CALORIES REMAINING' }), el('button', { type: 'button', class: 'link-btn', text: 'Edit goals', onclick: openGoals })),
+      el('div', { class: 'sum-row' }, cell(g.calories, 'Goal'), op('−'), cell(food, 'Food'), op('+'), cell(burned, 'Exercise'), op('='),
+        cell(remaining, 'Remaining', remaining < 0 ? 'remaining over' : 'remaining')),
+      bars);
+  }
+
+  let openMenu = null;
+  function quickTools(meal, d) {
+    const menu = el('details', { class: 'qt' }, el('summary', { text: 'Quick tools ▾' }));
+    const item = (label, fn) => el('button', { type: 'button', text: label, onclick: () => { menu.open = false; fn(); } });
+    const list = el('div', { class: 'qt-menu', role: 'menu' },
+      item('Quick add calories', () => openFood(meal, 'quick')),
+      item('Copy from yesterday', () => { const n = copyMeal(shift(d, -1), d, meal); if (!n) return toast(`No ${mealLabel(meal).toLowerCase()} logged yesterday`); if (save()) toast(`Copied ${n} item${n > 1 ? 's' : ''} from yesterday`); render(); }),
+      item('Copy to tomorrow', () => { const n = copyMeal(d, shift(d, 1), meal); if (!n) return toast('Nothing to copy yet'); if (save()) toast(`Copied ${n} item${n > 1 ? 's' : ''} to tomorrow`); }),
+      item('Clear this meal', () => { const n = foodsFor(d).filter(f => f.meal === meal).length; if (!n || !confirm(`Remove all ${n} item(s) from ${mealLabel(meal)}?`)) return; data.foods = data.foods.filter(f => !(f.date === d && f.meal === meal)); save(); render(); }));
+    menu.append(list);
+    menu.addEventListener('toggle', () => { if (menu.open) { if (openMenu && openMenu !== menu) openMenu.open = false; openMenu = menu; } });
+    return menu;
+  }
+  document.addEventListener('click', e => { if (openMenu && !openMenu.contains(e.target)) openMenu.open = false; });
+
+  function renderMeals(d) {
+    const table = el('table', { class: 'diary-table' }, el('caption', { class: 'sr-only', text: 'Food diary' }));
+    const entries = foodsFor(d);
+    MEALS.forEach(([meal, label], i) => {
+      const items = entries.filter(f => f.meal === meal);
+      const body = el('tbody', { class: 'meal' });
+      body.append(i === 0 ? headRow(label) : el('tr', { class: 'meal-head' }, el('th', { scope: 'rowgroup', colspan: '6', text: label })));
+      for (const f of items) {
+        const servings = Number(f.servings) || 1;
+        const detail = f.quick ? 'Calories only' : `${f.serving || '1 serving'}${servings !== 1 ? ` × ${r1(servings)}` : ''}`;
+        body.append(el('tr', { class: 'food-row' },
+          el('td', {}, el('button', { type: 'button', class: 'food-link', title: 'Edit servings', onclick: () => openFood(meal, 'edit', f.id) }, el('strong', { text: f.name }), el('small', { text: detail }))),
+          ...numCells(f, 'n'),
+          el('td', {}, el('button', { type: 'button', class: 'delete', title: 'Delete entry', 'aria-label': `Delete ${f.name}`, text: '×', onclick: () => { data.foods = data.foods.filter(x => x.id !== f.id); save(); render(); } }))));
+      }
+      const sub = sum(items);
+      body.append(el('tr', { class: 'meal-foot' },
+        el('td', {}, el('div', { class: 'meal-actions' }, el('button', { type: 'button', class: 'add-link', text: '＋ Add food', onclick: () => openFood(meal, 'search') }), quickTools(meal, d))),
+        ...KEYS.map(k => el('td', { class: 'n sub', text: items.length ? num(sub[k], k) : '' })), el('td')));
+      table.append(body);
+    });
+    const g = goals(), t = sum(entries);
+    const burned = store.burned.filter(b => b.date === d).reduce((n, b) => n + b.calories, 0);
+    const foot = el('tbody', { class: 'totals' },
+      el('tr', { class: 'total-row' }, el('th', { scope: 'row', text: 'Totals' }), ...numCells(t, 'n'), el('td')),
+      el('tr', { class: 'goal-row' }, el('th', { scope: 'row', text: 'Your daily goal' }), ...numCells(g, 'n'), el('td')),
+      el('tr', { class: 'remain-row' }, el('th', { scope: 'row', text: 'Remaining' }),
+        ...KEYS.map(k => { const v = g[k] - t[k] + (k === 'calories' ? burned : 0); return el('td', { class: `n ${v < 0 ? 'neg' : 'pos'}`, text: num(v, k) }); }), el('td')),
+      headRow(''));
+    table.append(foot);
+    mealsWrap.replaceChildren(table);
+  }
+
+  function renderExercise(d) {
+    const items = store.burned.filter(b => b.date === d);
+    const table = el('table', { class: 'diary-table ex-table' },
+      el('thead', {}, el('tr', { class: 'diary-cols' }, el('th', { scope: 'col', text: 'Exercise' }), el('th', { scope: 'col' }, 'Minutes'), el('th', { scope: 'col' }, 'Calories burned', el('small', { text: 'kcal' })), el('th', { 'aria-label': 'Actions' }))));
+    const body = el('tbody');
+    if (!items.length) body.append(el('tr', {}, el('td', { colspan: '4', class: 'muted-cell', text: 'No exercise logged. Calories you burn are added back to your daily budget.' })));
+    for (const b of items) body.append(el('tr', { class: 'food-row' }, el('td', {}, el('strong', { text: b.name })), el('td', { class: 'n', text: b.minutes ? String(b.minutes) : '—' }), el('td', { class: 'n', text: kcal(b.calories) }),
+      el('td', {}, el('button', { type: 'button', class: 'delete', 'aria-label': `Delete ${b.name}`, text: '×', onclick: () => { store.burned = store.burned.filter(x => x.id !== b.id); persist(); render(); } }))));
+    const total = items.reduce((n, b) => n + b.calories, 0), mins = items.reduce((n, b) => n + (b.minutes || 0), 0);
+    body.append(el('tr', { class: 'meal-foot' }, el('td', {}, el('button', { type: 'button', class: 'add-link', text: '＋ Add exercise', onclick: () => exDialog.showModal() })),
+      el('td', { class: 'n sub', text: items.length ? String(mins) : '' }), el('td', { class: 'n sub', text: items.length ? kcal(total) : '' }), el('td')));
+    table.append(body);
+    exerciseWrap.replaceChildren(table);
+  }
+
+  function renderWater(d) {
+    const ml = store.water[d] || 0;
+    const setWater = v => { const n = Math.max(0, Math.min(20000, v)); if (n) store.water[d] = n; else delete store.water[d]; persist(); renderWater(d); };
+    const glasses = el('div', { class: 'glasses', 'aria-hidden': 'true' }, ...Array.from({ length: WATER_GOAL_ML / GLASS_ML }, (_, i) => el('i', { class: ml >= (i + 1) * GLASS_ML ? 'full' : '' })));
+    waterWrap.replaceChildren(el('h3', { text: 'Water' }),
+      el('p', { class: 'water-val' }, el('strong', { text: `${ml.toLocaleString('en-IN')} ml` }), ` of ${WATER_GOAL_ML.toLocaleString('en-IN')} ml · ${Math.floor(ml / GLASS_ML)} glasses`),
+      glasses,
+      el('div', { class: 'water-btns' },
+        el('button', { type: 'button', class: 'secondary', text: '− 250', 'aria-label': 'Remove 250 ml', onclick: () => setWater(ml - 250) }),
+        ...[250, 500, 1000].map(v => el('button', { type: 'button', class: 'secondary', text: `+ ${v}`, 'aria-label': `Add ${v} ml`, onclick: () => setWater(ml + v) }))));
+  }
+
+  function renderComplete(d) {
+    const entries = foodsFor(d);
+    if (!store.completed[d]) {
+      completeWrap.replaceChildren(el('button', { type: 'button', class: 'primary', text: 'Complete this entry', onclick: () => {
+        if (!entries.length) return toast('Log at least one food before completing the day');
+        store.completed[d] = true; persist(); renderComplete(d);
+      } }), el('p', { text: "When you're done logging for the day, complete the entry to see where today's habits lead." }));
+      return;
+    }
+    const m = maintenance();
+    const eaten = sum(entries).calories, burned = store.burned.filter(b => b.date === d).reduce((n, b) => n + b.calories, 0);
+    const msg = m
+      ? [el('span', { text: 'If every day were like today, you would weigh' }), el('strong', { text: `${r1(m.weight + (eaten - burned - m.tdee) * 35 / 7700)} kg` }), el('span', { text: 'in 5 weeks' })]
+      : [el('span', { text: 'Fill in the maintenance calorie calculator below to see your 5-week weight projection.' })];
+    completeWrap.replaceChildren(el('div', { class: 'diary-card projection' }, el('div', { class: 'eyebrow', text: 'ENTRY COMPLETE ✓' }), el('p', { class: 'proj' }, ...msg),
+      el('button', { type: 'button', class: 'secondary', text: 'Make additional entries', onclick: () => { delete store.completed[d]; persist(); renderComplete(d); } })));
+  }
+
+  function render() {
+    const d = day();
+    if (!dateInput.value) dateInput.value = d;
+    const today = localDate();
+    const rel = d === today ? 'Today' : d === shift(today, -1) ? 'Yesterday' : d === shift(today, 1) ? 'Tomorrow' : '';
+    nav.label.replaceChildren(rel ? el('b', { text: rel }) : '', parse(d).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }));
+    renderSummary(d); renderMeals(d); renderExercise(d); renderWater(d); renderComplete(d);
+    if (document.activeElement !== notesArea) notesArea.value = store.notes[d] || '';
+  }
+  window.renderDiary = render;
+
+  // ---------- add / edit food dialog ----------
+  const fd = { meal: 'Breakfast', editId: null, picked: null };
+  const field = (label, input) => el('label', {}, label, input);
+  const numInput = (id, attrs = {}) => el('input', { id, type: 'number', min: '0', max: '20000', step: 'any', inputmode: 'decimal', ...attrs });
+  const mealSelect = el('select', { id: 'fd-meal' }, ...MEALS.map(([v, l]) => el('option', { value: v, text: l })));
+  mealSelect.onchange = () => { fd.meal = mealSelect.value; title.textContent = fd.editId ? 'Edit entry' : `Add food to ${mealLabel(fd.meal)}`; };
+  const title = el('h2', { text: 'Add food' });
+  const tabs = el('div', { class: 'fd-tabs', role: 'tablist' });
+  const panes = {};
+
+  // Search pane
+  const search = el('input', { id: 'fd-search', type: 'search', placeholder: 'Search your recent foods and My Foods', autocomplete: 'off' });
+  const results = el('div', { class: 'fd-results', role: 'listbox', 'aria-label': 'Foods' });
+  const picked = el('div', { class: 'fd-picked', hidden: true });
+  const servings = numInput('fd-servings', { min: '0.01', max: '100', value: '1', required: true });
+  const preview = el('div', { class: 'fd-preview' });
+  const pickBtn = el('button', { type: 'submit', class: 'primary', text: 'Add to diary' });
+  const removeBtn = el('button', { type: 'button', class: 'secondary danger', text: 'Remove from diary', hidden: true });
+  picked.append(el('div', { class: 'fd-picked-head' }, el('div', {}, el('strong', { id: 'fd-picked-name' }), el('small', { id: 'fd-picked-serving' })), el('button', { type: 'button', class: 'link-btn', id: 'fd-change', text: 'Change' })),
+    field('Number of servings', servings), preview, pickBtn, removeBtn);
+  const searchForm = el('form', { class: 'fd-pane' }, field('Search foods', search), results, picked);
+  panes.search = searchForm;
+
+  function renderPreview() {
+    const s = Number(servings.value) || 0, b = fd.picked?.base || {};
+    preview.replaceChildren(...NUTRIENTS.map(([k, label, unit]) => el('div', {}, el('span', { text: label }), el('strong', { text: `${num((b[k] || 0) * s, k)} ${unit}` }))));
+  }
+  servings.addEventListener('input', renderPreview);
+  function pick(food, s = 1) {
+    fd.picked = food;
+    searchForm.querySelector('#fd-picked-name').textContent = food.name;
+    searchForm.querySelector('#fd-picked-serving').textContent = `${food.serving} · ${kcal(food.base.calories)} kcal per serving`;
+    servings.value = r1(s) || 1;
+    picked.hidden = false; results.hidden = true; search.closest('label').hidden = true;
+    renderPreview(); servings.focus(); servings.select();
+  }
+  searchForm.querySelector('#fd-change').onclick = () => { if (fd.editId) return; fd.picked = null; picked.hidden = true; results.hidden = false; search.closest('label').hidden = false; search.focus(); };
+  function renderResults() {
+    const q = search.value.trim().toLowerCase();
+    const mine = store.myFoods.map(f => ({ ...f, source: 'My food' }));
+    const recent = recentFoods().filter(r => !mine.some(m => m.name.toLowerCase() === r.name.toLowerCase() && m.serving === r.serving));
+    const all = [...mine, ...recent].filter(f => !q || f.name.toLowerCase().includes(q)).slice(0, 30);
+    results.replaceChildren(el('div', { class: 'fd-results-label', text: q ? 'Matches' : 'Recent & My Foods' }));
+    if (!all.length) {
+      results.append(el('p', { class: 'fd-empty', text: q ? 'No match in your foods yet. Use Create food to add it once, then it will show up here.' : 'Foods you log will appear here so you can add them again in one tap.' }));
+      return;
+    }
+    for (const f of all) results.append(el('button', { type: 'button', class: 'fd-result', role: 'option', onclick: () => pick(f) },
+      el('span', {}, el('strong', { text: f.name }), el('small', { text: `${f.source} · ${f.serving} · C ${r1(f.base.carbs)}g / F ${r1(f.base.fat)}g / P ${r1(f.base.protein)}g` })),
+      el('b', { text: `${kcal(f.base.calories)} kcal` })));
+  }
+  search.addEventListener('input', renderResults);
+  searchForm.onsubmit = e => {
+    e.preventDefault();
+    const s = Number(servings.value);
+    if (!fd.picked || !(s > 0)) return servings.reportValidity();
+    if (fd.editId) {
+      const f = data.foods.find(x => x.id === fd.editId);
+      if (f) { f.base = baseOf(f); f.servings = s; f.meal = fd.meal; f.serving = f.serving || '1 serving'; applyServings(f); }
+      if (save()) toast('Entry updated');
+    } else {
+      addEntry(fd.meal, fd.picked, s);
+      if (save()) toast(`Added to ${mealLabel(fd.meal)}`);
+    }
+    foodDialog.close(); render();
+  };
+  removeBtn.onclick = () => { data.foods = data.foods.filter(x => x.id !== fd.editId); save(); foodDialog.close(); render(); };
+
+  // Quick add pane
+  const quick = Object.fromEntries(KEYS.map(k => [k, numInput(`fd-q-${k}`, k === 'calories' ? { required: true } : { value: '0' })]));
+  const quickForm = el('form', { class: 'fd-pane' }, el('p', { text: 'Know only the calories? Add them straight to this meal.' }),
+    field('Calories (kcal)', quick.calories), el('div', { class: 'row' }, field('Carbs (g)', quick.carbs), field('Fat (g)', quick.fat), field('Protein (g)', quick.protein)),
+    el('button', { type: 'submit', class: 'primary', text: 'Add to diary' }));
+  quickForm.onsubmit = e => {
+    e.preventDefault();
+    const base = Object.fromEntries(KEYS.map(k => [k, Number(quick[k].value) || 0]));
+    addEntry(fd.meal, { name: 'Quick add', serving: 'Quick add', base }, 1, { quick: true });
+    if (save()) toast(`Added to ${mealLabel(fd.meal)}`);
+    foodDialog.close(); render();
+  };
+  panes.quick = quickForm;
+
+  // Create food pane
+  const cName = el('input', { id: 'fd-c-name', required: true, maxlength: '100', placeholder: 'e.g. Paneer bhurji' });
+  const cServing = el('input', { id: 'fd-c-serving', required: true, maxlength: '60', value: '1 serving', placeholder: 'e.g. 1 bowl (200 g)' });
+  const cVals = Object.fromEntries(KEYS.map(k => [k, numInput(`fd-c-${k}`, k === 'calories' ? { required: true } : { value: '0', required: true })]));
+  const cServings = numInput('fd-c-servings', { min: '0.01', max: '100', value: '1', required: true });
+  const cSave = el('input', { type: 'checkbox', id: 'fd-c-save', checked: true });
+  const createForm = el('form', { class: 'fd-pane' }, el('p', { text: 'Enter nutrition per serving, from the label or your own estimate.' }),
+    field('Food name', cName), field('Serving size', cServing),
+    el('div', { class: 'row' }, field('Calories (kcal)', cVals.calories), field('Servings eaten', cServings)),
+    el('div', { class: 'row' }, field('Carbs (g)', cVals.carbs), field('Fat (g)', cVals.fat), field('Protein (g)', cVals.protein)),
+    el('label', { class: 'check' }, cSave, 'Save to My Foods for next time'),
+    el('button', { type: 'submit', class: 'primary', text: 'Add to diary' }));
+  createForm.onsubmit = e => {
+    e.preventDefault();
+    const name = cName.value.trim(), serving = cServing.value.trim();
+    if (!name || !serving) return;
+    const food = { name, serving, base: Object.fromEntries(KEYS.map(k => [k, Number(cVals[k].value) || 0])) };
+    if (cSave.checked) {
+      store.myFoods = store.myFoods.filter(f => !(f.name.toLowerCase() === name.toLowerCase() && f.serving === serving));
+      store.myFoods.unshift({ id: crypto.randomUUID(), ...food });
+      persist();
+    }
+    addEntry(fd.meal, food, Number(cServings.value) || 1);
+    if (save()) toast(`Added to ${mealLabel(fd.meal)}`);
+    foodDialog.close(); render();
+  };
+  panes.create = createForm;
+
+  const tabDefs = [['search', 'Search'], ['quick', 'Quick add'], ['create', 'Create food']];
+  const tabBtns = Object.fromEntries(tabDefs.map(([k, l]) => [k, el('button', { type: 'button', role: 'tab', text: l, onclick: () => showTab(k) })]));
+  tabs.append(...Object.values(tabBtns));
+  function showTab(k) {
+    for (const [name, pane] of Object.entries(panes)) pane.hidden = name !== k;
+    for (const [name, b] of Object.entries(tabBtns)) { b.classList.toggle('active', name === k); b.setAttribute('aria-selected', String(name === k)); }
+    const focus = { search: picked.hidden ? search : servings, quick: quick.calories, create: cName }[k];
+    setTimeout(() => focus.focus());
+  }
+
+  const foodDialog = el('dialog', { id: 'diary-food-dialog', class: 'diary-dialog' },
+    el('div', { class: 'dialog-top' }, title, el('button', { type: 'button', 'aria-label': 'Close', text: '×', onclick: () => foodDialog.close() })),
+    field('Meal', mealSelect), tabs, panes.search, panes.quick, panes.create);
+  document.body.append(foodDialog);
+
+  function openFood(meal, mode, editId) {
+    fd.meal = meal; fd.editId = editId || null; fd.picked = null;
+    mealSelect.value = meal;
+    title.textContent = fd.editId ? 'Edit entry' : `Add food to ${mealLabel(meal)}`;
+    for (const f of [searchForm, quickForm, createForm]) f.reset();
+    cSave.checked = true;
+    search.value = ''; picked.hidden = true; results.hidden = false; search.closest('label').hidden = false;
+    tabs.hidden = !!fd.editId; removeBtn.hidden = !fd.editId; pickBtn.textContent = fd.editId ? 'Save changes' : 'Add to diary';
+    searchForm.querySelector('#fd-change').hidden = !!fd.editId;
+    renderResults();
+    foodDialog.showModal();
+    if (fd.editId) {
+      const f = data.foods.find(x => x.id === fd.editId);
+      if (!f) return foodDialog.close();
+      showTab('search');
+      if (f.quick) { pick({ name: 'Quick add', serving: 'Quick add', base: baseOf(f) }, f.servings || 1); }
+      else pick({ name: f.name, serving: f.serving || '1 serving', base: baseOf(f) }, Number(f.servings) || 1);
+    } else showTab(mode === 'edit' ? 'search' : mode);
+  }
+
+  // ---------- exercise dialog ----------
+  const exName = el('input', { required: true, maxlength: '100', placeholder: 'e.g. Brisk walking, cycling' });
+  const exMin = numInput('ex-min', { max: '1440', step: '1', placeholder: '30' });
+  const exCal = numInput('ex-cal', { required: true, placeholder: '200' });
+  const exForm = el('form', {}, el('div', { class: 'dialog-top' }, el('h2', { text: 'Add exercise' }), el('button', { type: 'button', 'aria-label': 'Close', text: '×', onclick: () => exDialog.close() })),
+    el('p', { text: 'Calories you burn are added back to your daily budget.' }),
+    field('Exercise', exName), el('div', { class: 'row' }, field('Minutes', exMin), field('Calories burned', exCal)),
+    el('button', { type: 'submit', class: 'primary', text: 'Add exercise' }));
+  const exDialog = el('dialog', { class: 'diary-dialog' }, exForm);
+  exForm.onsubmit = e => {
+    e.preventDefault();
+    const name = exName.value.trim();
+    if (!name) return;
+    store.burned.push({ id: crypto.randomUUID(), date: day(), name, minutes: Math.round(Number(exMin.value) || 0), calories: Math.round(Number(exCal.value) || 0) });
+    persist(); exForm.reset(); exDialog.close(); render(); toast('Exercise added');
+  };
+  document.body.append(exDialog);
+
+  // ---------- goals dialog ----------
+  const gAuto = el('input', { type: 'checkbox', id: 'g-auto' });
+  const gAutoHint = el('small', { class: 'hint' });
+  const gWeekly = el('select', { id: 'g-weekly' }, ...[[-1, 'Lose 1 kg per week'], [-0.75, 'Lose 0.75 kg per week'], [-0.5, 'Lose 0.5 kg per week'], [-0.25, 'Lose 0.25 kg per week'], [0, 'Maintain weight'], [0.25, 'Gain 0.25 kg per week'], [0.5, 'Gain 0.5 kg per week']].map(([v, l]) => el('option', { value: String(v), text: l })));
+  const gCal = numInput('g-cal', { min: '500', max: '10000', step: '1' });
+  const gPct = Object.fromEntries(['carbs', 'fat', 'protein'].map(k => [k, el('input', { type: 'number', min: '0', max: '100', step: '1', required: true, id: `g-${k}` })]));
+  const gSum = el('small', { class: 'hint' });
+  const weeklyLabel = field('Weekly goal', gWeekly), calLabel = field('Daily calorie goal (kcal)', gCal);
+  const gForm = el('form', {}, el('div', { class: 'dialog-top' }, el('h2', { text: 'Your goals' }), el('button', { type: 'button', 'aria-label': 'Close', text: '×', onclick: () => gDialog.close() })),
+    el('label', { class: 'check' }, gAuto, 'Base my goal on maintenance calories'), gAutoHint, weeklyLabel, calLabel,
+    el('div', { class: 'eyebrow g-macro-label', text: 'MACRONUTRIENT SPLIT (% OF CALORIES)' }),
+    el('div', { class: 'row' }, field('Carbs %', gPct.carbs), field('Fat %', gPct.fat), field('Protein %', gPct.protein)), gSum,
+    el('button', { type: 'submit', class: 'primary', text: 'Save goals' }));
+  const gDialog = el('dialog', { class: 'diary-dialog' }, gForm);
+  document.body.append(gDialog);
+  function syncGoalsForm() {
+    const m = maintenance();
+    gAuto.disabled = !m;
+    if (!m) gAuto.checked = false;
+    gAutoHint.textContent = m ? `Maintenance: ${kcal(m.tdee)} kcal/day` : 'Fill in the maintenance calculator on the diary page to use this.';
+    weeklyLabel.hidden = !gAuto.checked; calLabel.hidden = gAuto.checked; gCal.required = !gAuto.checked;
+    const total = ['carbs', 'fat', 'protein'].reduce((n, k) => n + (Number(gPct[k].value) || 0), 0);
+    gSum.textContent = `Total: ${total}%${total !== 100 ? ' (must add up to 100%)' : ''}`;
+    gSum.classList.toggle('bad', total !== 100);
+  }
+  gForm.addEventListener('input', syncGoalsForm);
+  function openGoals() {
+    const g = store.goals;
+    gAuto.checked = !!g.auto; gWeekly.value = String(g.weekly || 0); gCal.value = Math.round(goals().calories);
+    for (const k of ['carbs', 'fat', 'protein']) gPct[k].value = g[k];
+    syncGoalsForm(); gDialog.showModal();
+  }
+  gForm.onsubmit = e => {
+    e.preventDefault();
+    const pct = Object.fromEntries(['carbs', 'fat', 'protein'].map(k => [k, Math.round(Number(gPct[k].value) || 0)]));
+    if (pct.carbs + pct.fat + pct.protein !== 100) return toast('Macro percentages must add up to 100%');
+    store.goals = { auto: gAuto.checked, weekly: Number(gWeekly.value), calories: Math.round(Number(gCal.value) || store.goals.calories), ...pct };
+    persist(); gDialog.close(); render(); toast('Goals updated');
+  };
+
+  // Export now includes the diary extras (water, notes, exercise, My Foods, goals).
+  const exportBtn = document.getElementById('export');
+  if (exportBtn) exportBtn.onclick = () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ ...data, diary: store }, null, 2)], { type: 'application/json' }));
+    const a = el('a', { href: url, download: 'form-fitness-backup.json' });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  render();
+})();

@@ -11,6 +11,3 @@ const maintenanceScript=document.createElement('script');
 maintenanceScript.src='maintenance.js';
 document.body.append(maintenanceScript);
 
-const foodLibraryScript=document.createElement('script');
-foodLibraryScript.src='food-library.js';
-document.body.append(foodLibraryScript);
