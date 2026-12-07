@@ -121,7 +121,7 @@
 
   // ---------- UI ----------
   const style = document.createElement('style');
-  style.textContent = `.cloud{margin:22px 0 14px;display:grid;gap:6px}.cloud-btn{width:100%;text-align:left;border:1px solid var(--line);border-radius:8px;background:#14231e;color:var(--text);padding:9px 11px;font-size:11px;cursor:pointer}.cloud-btn:hover{border-color:var(--lime)}.cloud small{color:var(--muted);font-size:10px;line-height:1.4;word-break:break-all}.cloud small.err{color:#f39a8b}.cloud-dialog p{color:var(--muted);font-size:12px;line-height:1.5;margin:0 0 14px}.cloud-dialog .sent{color:var(--lime)}.cloud-dialog p#cloud-msg,.cloud-dialog p#cloud-amsg{margin:12px 0 0}.cloud-alt{display:flex;gap:16px;justify-content:center;margin-top:12px}.cloud-alt button{background:none;border:0;color:var(--muted);font-size:12px;text-decoration:underline;cursor:pointer;padding:4px}.cloud-alt button:hover{color:var(--lime)}@media(max-width:760px){.cloud{margin:0;width:auto}.cloud small{display:none}}`;
+  style.textContent = `.cloud{margin:22px 0 14px;display:grid;gap:6px}.cloud-btn{width:100%;text-align:left;border:1px solid var(--line);border-radius:8px;background:#14231e;color:var(--text);padding:9px 11px;font-size:11px;cursor:pointer}.cloud-btn:hover{border-color:var(--lime)}.cloud small{color:var(--muted);font-size:10px;line-height:1.4;word-break:break-all}.cloud small.err{color:#f39a8b}.cloud-dialog p{color:var(--muted);font-size:12px;line-height:1.5;margin:0 0 14px}.cloud-dialog .sent{color:var(--lime)}.cloud-dialog p#cloud-msg,.cloud-dialog p#cloud-amsg{margin:12px 0 0}.cloud-alt{display:flex;gap:16px;justify-content:center;margin-top:12px}.cloud-alt button{background:none;border:0;color:var(--muted);font-size:12px;text-decoration:underline;cursor:pointer;padding:4px}.cloud-alt button:hover{color:var(--lime)}#cloud-pw{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}#cloud-pw summary{color:var(--muted);font-size:12px;cursor:pointer;text-align:center}#cloud-pw summary:hover{color:var(--lime)}#cloud-pw[open] summary{margin-bottom:10px}#cloud-pw button{width:100%}@media(max-width:760px){.cloud{margin:0;width:auto}.cloud small{display:none}}`;
   document.head.append(style);
 
   const box = document.createElement('div');
@@ -150,9 +150,11 @@
   account.className = 'cloud-dialog';
   account.innerHTML = `<form method="dialog"><div class="dialog-top"><h2>Cloud sync</h2><button type="button" data-x aria-label="Close">×</button></div>
     <p id="cloud-who"></p>
-    <label>Set a new password<input id="cloud-newpass" type="password" minlength="6" autocomplete="new-password" placeholder="At least 6 characters"></label>
-    <button type="button" class="primary" id="cloud-setpass">Save password</button>
-    <div class="cloud-alt"><button type="button" id="cloud-now">Sync now</button><button type="button" id="cloud-out">Sign out</button></div>
+    <button type="button" class="primary" id="cloud-now">Sync now</button>
+    <details id="cloud-pw"><summary>Change password</summary>
+      <label>New password<input id="cloud-newpass" type="password" minlength="6" autocomplete="new-password" placeholder="At least 6 characters"></label>
+      <button type="button" class="secondary" id="cloud-setpass">Save password</button></details>
+    <div class="cloud-alt"><button type="button" id="cloud-out">Sign out</button></div>
     <p id="cloud-amsg" hidden></p></form>`;
   document.body.append(account);
   const $a = s => account.querySelector(s);
@@ -201,6 +203,7 @@
     const { error } = await client.auth.updateUser({ password: p });
     if (error) return say($a('#cloud-amsg'), friendly(error));
     $a('#cloud-newpass').value = '';
+    $a('#cloud-pw').open = false;
     say($a('#cloud-amsg'), 'Password saved. You can now sign in with email and password on any device.', true);
   };
   $a('#cloud-now').onclick = () => { account.close(); sync(); };
@@ -211,6 +214,7 @@
     if (!user) { msg.hidden = true; dialog.showModal(); email.focus(); return; }
     $a('#cloud-who').textContent = `Signed in as ${user.email}. Your data stays saved in this browser and in the cloud.`;
     $a('#cloud-amsg').hidden = true;
+    $a('#cloud-pw').open = false;
     account.showModal();
   };
 
