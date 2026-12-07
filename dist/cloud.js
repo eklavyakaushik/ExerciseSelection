@@ -1,4 +1,4 @@
-// Cloud sync: sign in with an emailed link, then this browser's data is kept in Supabase
+// Cloud sync: sign in (password or emailed link), then this browser's data is kept in Supabase
 // (table public.app_state, see supabase/schema.sql) so it follows you across devices
 // and can be read for daily reports.
 (() => {
@@ -121,7 +121,7 @@
 
   // ---------- UI ----------
   const style = document.createElement('style');
-  style.textContent = `.cloud{margin:22px 0 14px;display:grid;gap:6px}.cloud-btn{width:100%;text-align:left;border:1px solid var(--line);border-radius:8px;background:#14231e;color:var(--text);padding:9px 11px;font-size:11px;cursor:pointer}.cloud-btn:hover{border-color:var(--lime)}.cloud small{color:var(--muted);font-size:10px;line-height:1.4;word-break:break-all}.cloud small.err{color:#f39a8b}.cloud-dialog p{color:var(--muted);font-size:12px;line-height:1.5;margin:0 0 14px}.cloud-dialog .sent{color:var(--lime)}@media(max-width:760px){.cloud{margin:0;width:auto}.cloud small{display:none}}`;
+  style.textContent = `.cloud{margin:22px 0 14px;display:grid;gap:6px}.cloud-btn{width:100%;text-align:left;border:1px solid var(--line);border-radius:8px;background:#14231e;color:var(--text);padding:9px 11px;font-size:11px;cursor:pointer}.cloud-btn:hover{border-color:var(--lime)}.cloud small{color:var(--muted);font-size:10px;line-height:1.4;word-break:break-all}.cloud small.err{color:#f39a8b}.cloud-dialog p{color:var(--muted);font-size:12px;line-height:1.5;margin:0 0 14px}.cloud-dialog .sent{color:var(--lime)}.cloud-dialog p#cloud-msg,.cloud-dialog p#cloud-amsg{margin:12px 0 0}.cloud-alt{display:flex;gap:16px;justify-content:center;margin-top:12px}.cloud-alt button{background:none;border:0;color:var(--muted);font-size:12px;text-decoration:underline;cursor:pointer;padding:4px}.cloud-alt button:hover{color:var(--lime)}@media(max-width:760px){.cloud{margin:0;width:auto}.cloud small{display:none}}`;
   document.head.append(style);
 
   const box = document.createElement('div');
@@ -134,31 +134,84 @@
   const dialog = document.createElement('dialog');
   dialog.className = 'cloud-dialog';
   dialog.innerHTML = `<form method="dialog" id="cloud-form"><div class="dialog-top"><h2>Sync your data</h2><button type="button" data-x aria-label="Close">×</button></div>
-    <p>Sign in with your email to back up your food diary and keep it the same on every device. We'll email you a login link, no password needed.</p>
+    <p>Sign in to back up your food diary and keep it the same on every device.</p>
     <label>Email<input id="cloud-email" type="email" required autocomplete="email" placeholder="you@example.com"></label>
-    <button class="primary" id="cloud-send">Send login link</button><p id="cloud-msg" hidden></p></form>`;
+    <label>Password<input id="cloud-pass" type="password" minlength="6" autocomplete="current-password" placeholder="At least 6 characters"></label>
+    <button class="primary" id="cloud-in">Sign in</button>
+    <div class="cloud-alt"><button type="button" id="cloud-up">Create account</button><button type="button" id="cloud-link">Email me a login link</button></div>
+    <p id="cloud-msg" hidden></p></form>`;
   document.body.append(dialog);
-  const form = dialog.querySelector('form'), email = dialog.querySelector('#cloud-email'), msg = dialog.querySelector('#cloud-msg'), send = dialog.querySelector('#cloud-send');
-  dialog.querySelector('[data-x]').onclick = () => dialog.close();
+  const $d = s => dialog.querySelector(s);
+  const form = $d('form'), email = $d('#cloud-email'), pass = $d('#cloud-pass'), msg = $d('#cloud-msg');
+  const actions = [$d('#cloud-in'), $d('#cloud-up'), $d('#cloud-link')];
+  $d('[data-x]').onclick = () => dialog.close();
 
-  form.onsubmit = async e => {
-    e.preventDefault();
+  const account = document.createElement('dialog');
+  account.className = 'cloud-dialog';
+  account.innerHTML = `<form method="dialog"><div class="dialog-top"><h2>Cloud sync</h2><button type="button" data-x aria-label="Close">×</button></div>
+    <p id="cloud-who"></p>
+    <label>Set a new password<input id="cloud-newpass" type="password" minlength="6" autocomplete="new-password" placeholder="At least 6 characters"></label>
+    <button type="button" class="primary" id="cloud-setpass">Save password</button>
+    <div class="cloud-alt"><button type="button" id="cloud-now">Sync now</button><button type="button" id="cloud-out">Sign out</button></div>
+    <p id="cloud-amsg" hidden></p></form>`;
+  document.body.append(account);
+  const $a = s => account.querySelector(s);
+  $a('[data-x]').onclick = () => account.close();
+
+  const say = (el, text, ok) => { el.hidden = false; el.className = ok ? 'sent' : ''; el.textContent = text; };
+  function friendly(error) {
+    const m = String(error?.message || error);
+    if (/rate limit/i.test(m)) return 'Too many emails sent. Wait about an hour, or sign in with a password.';
+    if (/invalid login credentials/i.test(m)) return 'Wrong email or password. New here? Tap "Create account". Signed up with a login link before? Sign in with the link once, then set a password from the ☁ button.';
+    if (/already registered/i.test(m)) return 'This email already has an account. Use Sign in.';
+    if (/email not confirmed/i.test(m)) return 'Email not confirmed yet. Open the confirmation email first.';
+    return m;
+  }
+
+  async function run(kind) {
     if (!client) return;
-    send.disabled = true; msg.hidden = false; msg.className = ''; msg.textContent = 'Sending…';
-    const { error } = await client.auth.signInWithOtp({ email: email.value.trim(), options: { emailRedirectTo: location.origin + location.pathname } });
-    send.disabled = false;
-    if (error) { msg.textContent = `Could not send the link: ${error.message}`; return; }
-    msg.className = 'sent';
-    msg.textContent = `Link sent to ${email.value.trim()}. Open it on this device to finish signing in.`;
-  };
+    const e = email.value.trim(), p = pass.value;
+    if (!email.reportValidity()) return;
+    if (kind !== 'link' && p.length < 6) return say(msg, 'Enter a password of at least 6 characters.');
+    actions.forEach(b => (b.disabled = true));
+    say(msg, kind === 'link' ? 'Sending…' : 'Please wait…', true);
+    try {
+      if (kind === 'in') {
+        const { error } = await client.auth.signInWithPassword({ email: e, password: p });
+        if (error) throw error;
+      } else if (kind === 'up') {
+        const { data, error } = await client.auth.signUp({ email: e, password: p });
+        if (error) throw error;
+        if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) throw new Error('already registered');
+        if (!data.session) say(msg, `Account created. Open the confirmation email sent to ${e}, then sign in.`, true);
+      } else {
+        const { error } = await client.auth.signInWithOtp({ email: e, options: { emailRedirectTo: location.origin + location.pathname } });
+        if (error) throw error;
+        say(msg, `Link sent to ${e}. Open it on this device to finish signing in.`, true);
+      }
+    } catch (err) { say(msg, friendly(err)); } finally { actions.forEach(b => (b.disabled = false)); }
+  }
+  form.onsubmit = e => { e.preventDefault(); run('in'); };
+  $d('#cloud-up').onclick = () => run('up');
+  $d('#cloud-link').onclick = () => run('link');
 
-  btn.onclick = async () => {
+  $a('#cloud-setpass').onclick = async () => {
+    const p = $a('#cloud-newpass').value;
+    if (p.length < 6) return say($a('#cloud-amsg'), 'Use at least 6 characters.');
+    const { error } = await client.auth.updateUser({ password: p });
+    if (error) return say($a('#cloud-amsg'), friendly(error));
+    $a('#cloud-newpass').value = '';
+    say($a('#cloud-amsg'), 'Password saved. You can now sign in with email and password on any device.', true);
+  };
+  $a('#cloud-now').onclick = () => { account.close(); sync(); };
+  $a('#cloud-out').onclick = async () => { await client.auth.signOut(); account.close(); };
+
+  btn.onclick = () => {
     if (!client) return;
     if (!user) { msg.hidden = true; dialog.showModal(); email.focus(); return; }
-    if (state === 'error') return sync();
-    if (confirm('Sign out of cloud sync on this device? Your data stays saved in this browser and in the cloud.')) {
-      await client.auth.signOut();
-    }
+    $a('#cloud-who').textContent = `Signed in as ${user.email}. Your data stays saved in this browser and in the cloud.`;
+    $a('#cloud-amsg').hidden = true;
+    account.showModal();
   };
 
   function setStatus(s) {
@@ -182,7 +235,7 @@
       user = session?.user || null;
       setStatus(user ? 'synced' : 'signedout');
       if (user && (event === 'INITIAL_SESSION' || event === 'SIGNED_IN')) {
-        dialog.open && dialog.close();
+        if (dialog.open) dialog.close();
         setTimeout(sync, 0);
       }
     });
