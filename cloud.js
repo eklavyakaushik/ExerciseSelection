@@ -8,6 +8,7 @@
   const LS = { fitness: 'form-fitness-v1', diary: 'form-diary-v1', maintenance: 'form-maintenance-v1' };
   const META = 'form-cloud-v1'; // { userId, syncedAt, dirty }
   const PUSH_DELAY = 1500;
+  const TELEGRAM_BOT = 'Eklavya_calorie_bot'; // the bot's @username, without the @
 
   const rawSet = Storage.prototype.setItem;
   const setRaw = (k, v) => rawSet.call(localStorage, k, v);
@@ -121,7 +122,7 @@
 
   // ---------- UI ----------
   const style = document.createElement('style');
-  style.textContent = `.cloud{margin:22px 0 14px;display:grid;gap:6px}.cloud-btn{width:100%;text-align:left;border:1px solid var(--line);border-radius:8px;background:#14231e;color:var(--text);padding:9px 11px;font-size:11px;cursor:pointer}.cloud-btn:hover{border-color:var(--lime)}.cloud small{color:var(--muted);font-size:10px;line-height:1.4;word-break:break-all}.cloud small.err{color:#f39a8b}.cloud-dialog p{color:var(--muted);font-size:12px;line-height:1.5;margin:0 0 14px}.cloud-dialog .sent{color:var(--lime)}.cloud-dialog p#cloud-msg,.cloud-dialog p#cloud-amsg{margin:12px 0 0}.cloud-alt{display:flex;gap:16px;justify-content:center;margin-top:12px}.cloud-alt button{background:none;border:0;color:var(--muted);font-size:12px;text-decoration:underline;cursor:pointer;padding:4px}.cloud-alt button:hover{color:var(--lime)}#cloud-pw{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}#cloud-pw summary{color:var(--muted);font-size:12px;cursor:pointer;text-align:center}#cloud-pw summary:hover{color:var(--lime)}#cloud-pw[open] summary{margin-bottom:10px}#cloud-pw button{width:100%}@media(max-width:760px){.cloud{margin:0;width:auto}.cloud small{display:none}}`;
+  style.textContent = `.cloud{margin:22px 0 14px;display:grid;gap:6px}.cloud-btn{width:100%;text-align:left;border:1px solid var(--line);border-radius:8px;background:#14231e;color:var(--text);padding:9px 11px;font-size:11px;cursor:pointer}.cloud-btn:hover{border-color:var(--lime)}.cloud small{color:var(--muted);font-size:10px;line-height:1.4;word-break:break-all}.cloud small.err{color:#f39a8b}.cloud-dialog p{color:var(--muted);font-size:12px;line-height:1.5;margin:0 0 14px}.cloud-dialog .sent{color:var(--lime)}.cloud-dialog p#cloud-msg,.cloud-dialog p#cloud-amsg{margin:12px 0 0}.cloud-alt{display:flex;gap:16px;justify-content:center;margin-top:12px}.cloud-alt button{background:none;border:0;color:var(--muted);font-size:12px;text-decoration:underline;cursor:pointer;padding:4px}.cloud-alt button:hover{color:var(--lime)}#cloud-pw{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}#cloud-pw summary{color:var(--muted);font-size:12px;cursor:pointer;text-align:center}#cloud-pw summary:hover{color:var(--lime)}#cloud-pw[open] summary{margin-bottom:10px}#cloud-pw button{width:100%}#cloud-tg{margin-top:14px;border-top:1px solid var(--line);padding-top:12px;display:grid;gap:8px}#cloud-tg[hidden],#cloud-tg [hidden]{display:none}#cloud-tg p{margin:0}#cloud-tg a{display:block;text-align:center;text-decoration:none;color:var(--text)}#cloud-tg a:hover{border-color:var(--lime)}@media(max-width:760px){.cloud{margin:0;width:auto}.cloud small{display:none}}`;
   document.head.append(style);
 
   const box = document.createElement('div');
@@ -151,6 +152,9 @@
   account.innerHTML = `<form method="dialog"><div class="dialog-top"><h2>Cloud sync</h2><button type="button" data-x aria-label="Close">×</button></div>
     <p id="cloud-who"></p>
     <button type="button" class="primary" id="cloud-now">Sync now</button>
+    <div id="cloud-tg" hidden><p id="cloud-tg-text"></p>
+      <a id="cloud-tg-link" class="secondary" target="_blank" rel="noopener" hidden>Connect Telegram</a>
+      <button type="button" class="secondary" id="cloud-tg-off" hidden>Turn off Telegram report</button></div>
     <details id="cloud-pw"><summary>Change password</summary>
       <label>New password<input id="cloud-newpass" type="password" minlength="6" autocomplete="new-password" placeholder="At least 6 characters"></label>
       <button type="button" class="secondary" id="cloud-setpass">Save password</button></details>
@@ -207,6 +211,41 @@
     say($a('#cloud-amsg'), 'Password saved. You can now sign in with email and password on any device.', true);
   };
   $a('#cloud-now').onclick = () => { account.close(); sync(); };
+
+  // Telegram daily report (see supabase/telegram-connect.sql).
+  let tgWait = null;
+  async function refreshTelegram() {
+    const box = $a('#cloud-tg'), text = $a('#cloud-tg-text'), link = $a('#cloud-tg-link'), off = $a('#cloud-tg-off');
+    const { data: on, error } = await client.rpc('telegram_status');
+    if (error) { box.hidden = true; return; } // not set up on the server
+    box.hidden = false;
+    if (on) {
+      clearInterval(tgWait); tgWait = null;
+      text.className = 'sent'; text.textContent = '✅ Daily report on Telegram is on. It arrives every night at 10 PM.';
+      link.hidden = true; off.hidden = false;
+      return;
+    }
+    off.hidden = true;
+    if (tgWait) return; // keep the link already opened
+    const { data: code, error: e2 } = await client.rpc('telegram_link_code');
+    if (e2) { box.hidden = true; return; }
+    text.className = ''; text.textContent = 'Get your food report on Telegram every night at 10 PM.';
+    link.href = `https://t.me/${TELEGRAM_BOT}?start=${code}`; link.hidden = false;
+  }
+  $a('#cloud-tg-link').onclick = () => {
+    $a('#cloud-tg-text').textContent = 'In Telegram, tap Start. This updates within a minute…';
+    clearInterval(tgWait);
+    const until = Date.now() + 3 * 60 * 1000;
+    tgWait = setInterval(() => {
+      if (!account.open || Date.now() > until) { clearInterval(tgWait); tgWait = null; return; }
+      refreshTelegram();
+    }, 5000);
+  };
+  $a('#cloud-tg-off').onclick = async () => {
+    const { error } = await client.rpc('telegram_disconnect');
+    if (error) return say($a('#cloud-amsg'), friendly(error));
+    refreshTelegram();
+  };
   $a('#cloud-out').onclick = async () => { await client.auth.signOut(); account.close(); };
 
   btn.onclick = () => {
@@ -215,7 +254,9 @@
     $a('#cloud-who').textContent = `Signed in as ${user.email}. Your data stays saved in this browser and in the cloud.`;
     $a('#cloud-amsg').hidden = true;
     $a('#cloud-pw').open = false;
+    $a('#cloud-tg').hidden = true;
     account.showModal();
+    refreshTelegram();
   };
 
   function setStatus(s) {
