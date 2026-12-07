@@ -70,6 +70,11 @@ begin
   g_carbs   := cal * coalesce(report_num(g -> 'carbs'), 50) / 100 / 4;
   g_fat     := cal * coalesce(report_num(g -> 'fat'), 30) / 100 / 9;
   g_protein := cal * coalesce(report_num(g -> 'protein'), 20) / 100 / 4;
+  if g ->> 'macroMode' = 'grams' and jsonb_typeof(g -> 'grams') = 'object' then
+    g_carbs   := coalesce(report_num(g -> 'grams' -> 'carbs'), 0);
+    g_fat     := coalesce(report_num(g -> 'grams' -> 'fat'), 0);
+    g_protein := coalesce(report_num(g -> 'grams' -> 'protein'), 0);
+  end if;
 
   -- totals for the day
   select coalesce(sum(report_num(f -> 'calories')), 0) as calories,

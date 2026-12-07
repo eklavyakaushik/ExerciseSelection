@@ -124,7 +124,12 @@ label.check{display:flex;align-items:center;gap:9px;color:var(--text)}
 label.check input{width:auto;margin:0;accent-color:var(--lime)}
 .hint{display:block;color:#8ca394;font-size:10px;margin:-6px 0 6px}
 .hint.bad{color:#ff8a7a}
-.g-macro-label{margin-top:18px}
+.g-macro-label{margin:0}
+.g-macro-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:18px 0 10px}
+.g-mode{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;flex:none}
+.g-mode button{background:none;border:0;color:var(--muted);font-size:11px;padding:6px 12px;cursor:pointer}
+.g-mode button+button{border-left:1px solid var(--line)}
+.g-mode button.active{background:var(--lime);color:#122219;font-weight:700}
 
 @media(max-width:760px){
   .diary-nav{width:100%;margin-top:18px}
