@@ -149,12 +149,18 @@
     const totals = sum(foodsFor(d));
     const bars = el('div', { class: 'sum-macros' }, ...NUTRIENTS.slice(1).map(([k, label]) => {
       const pct = g[k] ? Math.min(100, totals[k] / g[k] * 100) : 0;
-      return el('div', { class: `sum-macro${totals[k] > g[k] ? ' over' : ''}` },
+      return el('div', { class: `sum-macro m-${k}${totals[k] > g[k] ? ' over' : ''}` },
         el('div', { class: 'sum-macro-top' }, el('span', { text: label }), el('b', { text: `${Math.round(totals[k])} / ${Math.round(g[k])} g` })),
         el('div', { class: 'bar', role: 'progressbar', 'aria-label': `${label} progress`, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(pct)) }, el('i', { style: `width:${pct}%` })));
     }));
+    const budget = g.calories + burned;
+    const used = budget > 0 ? Math.min(100, Math.max(0, food / budget * 100)) : 0;
+    const ring = el('div', { class: `sum-ring${remaining < 0 ? ' over' : ''}`, style: `--p:${used.toFixed(1)}`, role: 'img',
+      'aria-label': `${kcal(Math.abs(remaining))} calories ${remaining < 0 ? 'over' : 'remaining'}, ${Math.round(used)}% of budget used` },
+      el('div', { 'aria-hidden': 'true' }, el('strong', { text: kcal(Math.abs(remaining)) }), el('span', { text: remaining < 0 ? 'Over' : 'Remaining' })));
     summary.replaceChildren(
       el('div', { class: 'sum-head' }, el('span', { class: 'eyebrow', text: 'CALORIES REMAINING' }), el('button', { type: 'button', class: 'link-btn', text: 'Edit goals', onclick: openGoals })),
+      ring,
       el('div', { class: 'sum-row' }, cell(g.calories, 'Goal'), op('−'), cell(food, 'Food'), op('+'), cell(burned, 'Exercise'), op('='),
         cell(remaining, 'Remaining', remaining < 0 ? 'remaining over' : 'remaining')),
       bars);

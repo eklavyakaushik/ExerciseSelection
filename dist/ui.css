@@ -1,0 +1,183 @@
+/* UI refresh: loaded last, refines style.css / diary.css / anatomy.css without changing their structure. */
+:root{
+  --bg:#070d0c;--side:#0b1613;--card:#111e1a;--card-2:#162822;--stage:#1b342b;
+  --line:#21362e;--line-2:#2f4b3f;--text:#eef6ec;--muted:#9db1a4;--dim:#74897d;
+  --lime:#c8f36b;--lime-ink:#122219;--danger:#ff8a7a;
+  --carbs:#7fc8e6;--fat:#f5c26b;--protein:#c8f36b;
+  --r:16px;--r-sm:10px;--ease:cubic-bezier(.2,.7,.2,1);
+  --shadow:0 1px 0 #ffffff0a inset,0 24px 60px -28px #000;
+}
+html{scroll-behavior:smooth}
+body{background:radial-gradient(900px 520px at 85% -120px,#1a3a2c66,transparent 70%),var(--bg);font-size:14px;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+::selection{background:#c8f36b55}
+button,a,input,select,textarea,summary{transition:background-color .18s var(--ease),border-color .18s var(--ease),color .18s var(--ease),box-shadow .18s var(--ease),transform .12s var(--ease)}
+:is(button,a,summary,input,select,textarea):focus-visible{outline:2px solid var(--lime);outline-offset:2px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--lime);box-shadow:0 0 0 3px #c8f36b26}
+input,select,textarea{border-radius:var(--r-sm);border-color:var(--line-2);background:#0a1512}
+::placeholder{color:#5f7569}
+
+/* ---------- sidebar ---------- */
+aside{width:248px;padding:30px 18px 24px;background:linear-gradient(180deg,#0e1b17,var(--side));border-right-color:var(--line)}
+.brand{padding:0 8px;font-size:42px}
+.tagline{display:block;margin:6px 0 34px 10px;font-size:10px;letter-spacing:2.2px;color:var(--dim)}
+nav button{display:flex;align-items:center;gap:12px;padding:12px 14px;margin-bottom:6px;border-radius:12px;font-size:13px;font-weight:500;color:var(--muted)}
+nav button svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav button:hover{background:#ffffff0a;color:var(--text)}
+nav .active,nav .active:hover{background:var(--lime);color:var(--lime-ink);font-weight:700;box-shadow:0 10px 26px -12px #c8f36bb0}
+.cloud{margin:26px 0 14px}
+.cloud small{word-break:normal!important}
+.cloud-btn{border-radius:12px!important;padding:11px 13px!important;font-size:12px!important;background:var(--card)!important}
+.profile{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--line);border-radius:14px;background:#ffffff05;font-size:12px;font-weight:500}
+.profile .avatar{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:50%;background:linear-gradient(135deg,var(--lime),#7fd3a0);color:var(--lime-ink);font:800 14px Manrope}
+.profile small{margin:3px 0 0;font-size:11px}
+
+/* ---------- page chrome ---------- */
+main{margin-left:248px;padding:0 clamp(24px,4vw,56px)}
+header{height:76px;font-size:10px;letter-spacing:1.6px;color:var(--dim)}
+.heading{padding:44px 0 30px;gap:24px}
+.eyebrow{font-size:10px;letter-spacing:2.4px}
+h1{font-size:clamp(34px,4.2vw,50px);line-height:1.08}
+h1 em{font-size:1.04em}
+p{font-size:13px}
+.tag{font-size:10px;letter-spacing:1.4px;border-radius:999px;padding:11px 16px;background:#ffffff05}
+footer{font-size:10px;color:var(--dim)}
+section:not([hidden]){animation:ui-rise .38s var(--ease) both}
+@keyframes ui-rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* ---------- buttons ---------- */
+.primary{border-radius:12px;padding:13px 22px;font-size:13px;box-shadow:0 10px 28px -14px #c8f36bcc}
+.primary:hover{background:#d6fa86;transform:translateY(-1px)}
+.primary:active,.secondary:active{transform:translateY(0) scale(.98)}
+.secondary{border-radius:10px;border-color:var(--line-2);background:var(--card);font-size:12px;padding:10px 15px}
+.secondary:hover{border-color:var(--lime);color:var(--lime)}
+.link-btn{font-size:12px;text-decoration:none;padding:6px 12px;border:1px solid var(--line-2);border-radius:999px}
+.link-btn:hover{border-color:var(--lime);background:#c8f36b14}
+
+/* ---------- exercise studio ---------- */
+.studio{grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);border-radius:22px;border-color:var(--line);box-shadow:var(--shadow)}
+.exercise-panel{padding:36px}
+.exercise-panel>p{font-size:13px}
+h2{font-size:32px}
+#muscle-list{gap:8px}
+#muscle-list button,#sub-muscle-list button{padding:8px 14px;font-size:12px;border-color:var(--line-2);color:#b6c8b8}
+#muscle-list button:hover,#sub-muscle-list button:hover{border-color:var(--lime);color:var(--text);background:#c8f36b10}
+#muscle-list .active,#sub-muscle-list button.active{color:var(--lime-ink);font-weight:700;box-shadow:0 8px 20px -10px #c8f36bb0}
+#sub-muscle-list{border-radius:14px;padding:16px;background:#0d1a16}
+.sub-muscle-label{font-size:11px}
+#muscle-tip{border-radius:999px;font-weight:700;font-size:12px;box-shadow:0 8px 24px -8px #000}
+
+/* ---------- food journal ---------- */
+.diary-nav>button{width:42px;height:42px;border-radius:12px;border-color:var(--line-2)}
+.diary-nav>button:hover{background:#c8f36b14}
+.diary-date span{font-size:13px}
+.diary-date input{border-radius:8px}
+.diary-card,.diary-summary{border-radius:var(--r);border-color:var(--line);background:linear-gradient(180deg,var(--card-2),var(--card) 140px);box-shadow:var(--shadow)}
+.diary-card h3{font-size:17px}
+
+.diary-summary{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 36px;align-items:center;padding:24px 28px 26px}
+.sum-head{grid-column:1/-1}
+.sum-ring{--c:var(--lime);grid-row:2/span 2;position:relative;display:grid;place-items:center;width:156px;height:156px;border-radius:50%;background:conic-gradient(var(--c) calc(var(--p)*1%),#0a1512 0);box-shadow:0 0 40px -12px #c8f36b55}
+.sum-ring.over{--c:var(--danger);box-shadow:0 0 40px -12px #ff8a7a66}
+.sum-ring::before{content:'';position:absolute;inset:13px;border-radius:50%;background:var(--card-2);box-shadow:inset 0 2px 10px #0006}
+.sum-ring div{position:relative;text-align:center}
+.sum-ring strong{display:block;font:700 30px/1 Manrope;letter-spacing:-1px;color:var(--c)}
+.sum-ring span{display:block;margin-top:6px;font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:var(--muted)}
+.sum-row{margin:6px 0 4px}
+.sum-row .sum-op:nth-last-child(2),.sum-row .remaining{display:none}
+.sum-cell strong{font-size:26px}
+.sum-cell span{font-size:10px}
+.sum-macros{border-top:0;padding-top:4px;gap:22px}
+.sum-macro-top{font-size:12px;color:var(--muted)}
+.sum-macro-top span{display:flex;align-items:center;gap:7px}
+.sum-macro-top span::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--m,var(--lime))}
+.m-carbs{--m:var(--carbs)}.m-fat{--m:var(--fat)}.m-protein{--m:var(--protein)}
+.bar{height:8px;border-radius:99px;background:#0a1512}
+.bar i{border-radius:99px;background:var(--m,var(--lime));transition:width .5s var(--ease)}
+.sum-macro.over .bar i{background:var(--danger)}
+
+.diary-table{font-size:13px}
+.diary-table th,.diary-table td{padding:12px 14px}
+.diary-cols th,.meal-head th,.total-row td,.total-row th{background:#0e1b17}
+.diary-cols th{font-size:11px}
+.diary-cols small{font-size:10px}
+.meal-head th{padding-top:18px}
+.food-link strong{font-size:13px}
+.food-link small{font-size:11px}
+.food-row td{transition:background-color .15s}
+.food-row:hover td{background:#18302699}
+.add-link{display:inline-flex;align-items:center;gap:4px;padding:6px 12px;border-radius:999px;background:#c8f36b14;border:1px solid #c8f36b33;font-size:12px}
+.add-link:hover{background:#c8f36b26;text-decoration:none}
+.qt{font-size:12px}
+.qt-menu{border-radius:12px;padding:6px;animation:ui-pop .16s var(--ease)}
+.qt-menu button{border-radius:8px;font-size:12px}
+.remain-row .pos{color:var(--lime)}
+
+.water-val strong{font-size:26px}
+.glasses{gap:8px}
+.glasses i{width:24px;height:32px;border-radius:2px 2px 8px 8px;border:1.5px solid #3e594c;border-top-width:0;transition:background .3s var(--ease),border-color .3s}
+.glasses i.full{background:linear-gradient(#9bdcf3,#4fa4c9);border-color:#8fd3ef;box-shadow:0 6px 16px -8px #7fc8e6}
+.water-btns .secondary{border-radius:999px;padding:8px 14px}
+.diary-notes textarea{border-radius:12px;font-size:13px}
+.diary-complete>.primary{padding:15px 40px;font-size:14px}
+.diary-calc summary{list-style:none;display:flex;align-items:center;justify-content:space-between}
+.diary-calc summary::-webkit-details-marker{display:none}
+.diary-calc summary::after{content:'+';font:400 22px Manrope;color:var(--lime);transition:transform .2s var(--ease)}
+.diary-calc[open] summary::after{transform:rotate(45deg)}
+.storage-note{font-size:12px;color:var(--dim)}
+#export{margin:12px 0 40px}
+
+/* ---------- dialogs & toast ---------- */
+dialog{border-radius:20px;border-color:var(--line-2);background:linear-gradient(180deg,#172b24,#111f1a);box-shadow:0 40px 80px -20px #000;padding:26px 28px}
+dialog[open]{animation:ui-pop .22s var(--ease)}
+dialog::backdrop{background:#030907b3;backdrop-filter:blur(6px)}
+.dialog-top button{width:36px;height:36px;border-radius:50%;line-height:1;color:var(--muted)}
+.dialog-top button:hover{background:#ffffff0d;color:var(--text)}
+label{font-size:12px}
+.fd-tabs,.segmented{border-radius:12px;padding:4px}
+.fd-tabs button{border-radius:9px;font-size:12px}
+.fd-result{border-radius:12px;padding:12px 14px}
+.fd-result strong{font-size:13px}
+.fd-preview div{border-radius:12px}
+#toast{border-radius:999px;padding:12px 22px;font-weight:600;box-shadow:0 16px 40px -12px #000;animation:ui-toast .28s var(--ease)}
+@keyframes ui-pop{from{opacity:0;transform:translateY(6px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes ui-toast{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}
+
+/* ---------- exercises page ---------- */
+.exercise-card{border-radius:18px;transition:transform .2s var(--ease),border-color .2s,box-shadow .2s}
+.exercise-card:hover{transform:translateY(-3px);border-color:var(--line-2);box-shadow:var(--shadow)}
+.exercise-card p{font-size:12.5px}
+.exercise-meta span{font-size:11px}
+.back-link{font-size:13px}
+
+/* ---------- tablet ---------- */
+@media(max-width:1100px){aside{width:210px}main{margin-left:210px}}
+
+/* ---------- mobile: sticky top bar + bottom tab bar ---------- */
+@media(max-width:760px){
+  body{padding-bottom:calc(92px + env(safe-area-inset-bottom));overflow-x:hidden}
+  aside{width:auto;position:sticky;top:0;z-index:20;flex-direction:row;align-items:center;gap:10px;padding:12px 16px;background:#0b1613f5;border-right:0;border-bottom:1px solid var(--line)}
+  .brand{font-size:30px;padding:0;margin-right:auto}
+  .tagline,.profile{display:none}
+  nav{position:fixed;z-index:30;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:6px;background:#0f1d19f2;border:1px solid var(--line-2);border-radius:18px;box-shadow:0 18px 40px -10px #000}
+  nav button{flex-direction:column;justify-content:center;gap:4px;margin:0;padding:9px 6px;font-size:11px;text-align:center;border-radius:13px}
+  .cloud{margin:0;width:auto}
+  .cloud-btn{width:auto;padding:9px 12px!important;white-space:nowrap}
+  main{margin:0;padding:0 16px}
+  header{height:50px;font-size:9px}
+  .heading{padding:24px 0 22px}
+  h1{font-size:34px}
+  .studio{grid-template-columns:minmax(0,1fr)}
+  #viewer{height:400px}
+  .exercise-panel{padding:22px}
+  .diary-nav{gap:6px}
+  .diary-summary{grid-template-columns:minmax(0,1fr);justify-items:center;padding:20px 18px}
+  .sum-head{justify-self:stretch}
+  .sum-ring{grid-row:auto;width:148px;height:148px}
+  .sum-row,.sum-macros{justify-self:stretch}
+  .sum-cell strong{font-size:20px}
+  .diary-card{padding:18px}
+  .diary-table-wrap{padding:0!important}
+  .diary-complete>.primary{width:100%}
+  footer{flex-direction:column;gap:8px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
