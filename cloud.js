@@ -5,7 +5,7 @@
   const SUPABASE_URL = 'https://nvfofxyhkkvpkqfaycvc.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_P480Pnnv-CiTr5a3Zl1Slg_OxUEnxmO'; // publishable: safe in the browser, RLS guards the data
   const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js';
-  const LS = { fitness: 'form-fitness-v1', diary: 'form-diary-v1', maintenance: 'form-maintenance-v1' };
+  const LS = { fitness: 'form-fitness-v1', diary: 'form-diary-v1', maintenance: 'form-maintenance-v1', extras: 'form-extras-v1' };
   const META = 'form-cloud-v1'; // { userId, syncedAt, dirty }
   const PUSH_DELAY = 1500;
   const TELEGRAM_BOT = 'Eklavya_calorie_bot'; // the bot's @username, without the @
@@ -35,15 +35,19 @@
 
   function snapshot() {
     const diary = read(LS.diary) || {};
-    const m = read(LS.maintenance);
-    return { fitness: read(LS.fitness) || { foods: [], exercises: [] }, diary: m ? { ...diary, _maintenance: m } : diary };
+    const m = read(LS.maintenance), x = read(LS.extras);
+    const out = { ...diary };
+    if (m) out._maintenance = m;
+    if (x) out._extras = x; // weights, workouts (extras.js / exercises page)
+    return { fitness: read(LS.fitness) || { foods: [], exercises: [] }, diary: out };
   }
 
   function restore(snap) {
-    const { _maintenance, ...diary } = snap.diary || {};
+    const { _maintenance, _extras, ...diary } = snap.diary || {};
     setRaw(LS.fitness, JSON.stringify(snap.fitness || { foods: [], exercises: [] }));
     setRaw(LS.diary, JSON.stringify(diary));
     if (_maintenance) setRaw(LS.maintenance, JSON.stringify(_maintenance));
+    if (_extras) setRaw(LS.extras, JSON.stringify(_extras));
   }
 
   // Union of two lists by id; local copy wins when both have the same item.
@@ -59,11 +63,13 @@
     const lf = local.fitness || {}, rf = remote.fitness || {};
     const ld = local.diary || {}, rd = remote.diary || {};
     const fitness = hasLocal('fitness') ? { ...rf, ...lf, foods: byId(lf.foods, rf.foods), exercises: byId(lf.exercises, rf.exercises) } : rf;
-    const diary = !hasLocal('diary') ? { ...rd, _maintenance: ld._maintenance || rd._maintenance } : {
+    const lx = ld._extras || {}, rx = rd._extras || {};
+    const _extras = { ...rx, ...lx, weights: byId(lx.weights, rx.weights), workouts: byId(lx.workouts, rx.workouts) };
+    const diary = !hasLocal('diary') ? { ...rd, _maintenance: ld._maintenance || rd._maintenance, _extras } : {
       ...rd, ...ld,
       water: { ...rd.water, ...ld.water }, notes: { ...rd.notes, ...ld.notes }, completed: { ...rd.completed, ...ld.completed },
-      burned: byId(ld.burned, rd.burned), myFoods: byId(ld.myFoods, rd.myFoods),
-      _maintenance: ld._maintenance || rd._maintenance,
+      burned: byId(ld.burned, rd.burned), myFoods: byId(ld.myFoods, rd.myFoods), templates: byId(ld.templates, rd.templates),
+      _maintenance: ld._maintenance || rd._maintenance, _extras,
     };
     if (!diary._maintenance) delete diary._maintenance;
     return { fitness, diary };
@@ -112,7 +118,23 @@
       } else if (meta.dirty || !row) {
         await push();
       } else setStatus('synced');
+      await takeInbox();
     } catch (e) { fail(e); } finally { busy = false; }
+  }
+
+  // Foods sent to the Telegram bot wait in telegram_inbox (supabase/telegram-connect.sql) until the app picks them up.
+  async function takeInbox() {
+    const { data: items, error } = await client.rpc('telegram_inbox_take');
+    if (error || !Array.isArray(items) || !items.length) return; // also when that SQL has not been run yet
+    const fit = read(LS.fitness) || { foods: [], exercises: [] };
+    if (!Array.isArray(fit.foods)) fit.foods = [];
+    const have = new Set(fit.foods.map(f => f.id));
+    const fresh = items.filter(f => f && f.id && !have.has(f.id));
+    if (!fresh.length) return;
+    fit.foods.push(...fresh);
+    localStorage.setItem(LS.fitness, JSON.stringify(fit)); // marks dirty, pushes
+    await push();
+    location.reload();
   }
 
   function fail(e) {

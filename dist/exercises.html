@@ -5,7 +5,11 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Exercises — Form</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="diary.css">
   <link rel="stylesheet" href="ui.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0c1714">
+  <script>try{var t=localStorage.getItem('form-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
   <style>
     .exercise-page{max-width:1050px;margin:0 auto;padding:28px 42px 70px}
     .exercise-nav{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:20px}
@@ -27,6 +31,7 @@
     <section id="exercise-grid" class="exercise-grid"></section>
     <section><div class="custom-heading">YOUR SAVED EXERCISES</div><div id="custom-exercises" class="empty-exercises">No custom exercises saved for this muscle yet.</div></section>
   </main>
+  <script src="cloud.js"></script>
   <script src="exercises.js"></script>
 </body>
 </html>

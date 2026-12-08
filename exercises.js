@@ -37,3 +37,82 @@ const params=new URLSearchParams(location.search);const requestedMuscle=params.g
 const parent=parentMap[muscle]||muscle;document.title=`${muscle} Exercises — Form`;document.getElementById('page-title').textContent=muscle;document.getElementById('parent-label').textContent=parent;const items=exercises[muscle]||exercises[parent]||[];document.getElementById('exercise-total').textContent=`${items.length} guided exercises`;document.getElementById('page-description').textContent=muscle==='Rotator Cuff'?'Infraspinatus and teres minor form the back of the rotator cuff. Teres major is a separate neighbouring muscle. Use light shoulder-rotation movements for the cuff and a controlled pullover for teres major.':`Build your ${muscle.toLowerCase()} with movements chosen for control, range and consistency.`;
 const grid=document.getElementById('exercise-grid');items.forEach(([name,equipment,description,category],index)=>{const card=document.createElement('article');card.className='exercise-card';card.innerHTML=`<img class="exercise-thumb" src="assets/anatomy.jpg" alt="${muscle} muscle illustration" loading="lazy"><span class="eyebrow">${category||String(index+1).padStart(2,'0')}</span><h2>${name}</h2><span class="form-label">Simple form tip</span><p>${description}</p><footer><span class="tag">${equipment}</span><span>${muscle}</span></footer>`;grid.append(card)});if(!items.length)grid.innerHTML='<div class="empty-exercises">Exercises for this muscle are coming next.</div>';
 const saved=JSON.parse(localStorage.getItem('form-fitness-v1')||'{"exercises":[]}');const custom=(saved.exercises||[]).filter(item=>item.muscle===muscle||(muscle==='Rotator Cuff'&&['Infraspinatus','Teres Minor','Teres Major','Rotator Cuff & Teres Major'].includes(item.muscle)));const customBox=document.getElementById('custom-exercises');if(custom.length)customBox.innerHTML=custom.map(item=>`<strong>${item.name}</strong><br><span>${item.sets} sets · ${item.reps}${item.notes?` · ${item.notes}`:''}</span>`).join('<hr>');
+
+// ---------- workout logging: sets × reps × kg per exercise, saved in 'form-extras-v1' (synced by cloud.js) ----------
+(() => {
+  const XKEY = 'form-extras-v1';
+  const readX = () => { let x = {}; try { x = JSON.parse(localStorage.getItem(XKEY)) || {}; } catch {} if (!Array.isArray(x.workouts)) x.workouts = []; if (!Array.isArray(x.weights)) x.weights = []; return x; };
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const r1 = n => Math.round((Number(n) || 0) * 10) / 10;
+  const fmtDate = d => { const [y, m, dd] = d.split('-').map(Number); return new Date(y, m - 1, dd).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }); };
+  const setsText = sets => sets.map(s => `${s.reps}${Number(s.kg) ? ` × ${r1(s.kg)} kg` : ''}`).join(', ');
+  const history = name => readX().workouts.filter(w => w.exercise === name).sort((a, b) => (b.date + (b.at || '')).localeCompare(a.date + (a.at || '')));
+  const best = list => list.reduce((m, w) => Math.max(m, ...w.sets.map(s => Number(s.kg) || 0)), 0);
+
+  const toastBox = document.createElement('div'); toastBox.id = 'toast'; toastBox.setAttribute('role', 'status'); document.body.append(toastBox);
+  const toast = msg => { toastBox.textContent = msg; toastBox.style.display = 'block'; setTimeout(() => toastBox.style.display = 'none', 2400); };
+
+  const dlg = document.createElement('dialog');
+  dlg.className = 'diary-dialog log-dialog';
+  dlg.innerHTML = `<form method="dialog" id="log-form"><div class="dialog-top"><h2 id="log-title">Log sets</h2><button type="button" data-x aria-label="Close">×</button></div>
+    <p id="log-last" class="log-last"></p>
+    <label>Date<input id="log-date" type="date" required></label>
+    <div class="log-sets-head"><span>Set</span><span>Reps</span><span>Weight (kg)</span><span></span></div>
+    <div id="log-sets"></div>
+    <button type="button" class="secondary" id="log-add">＋ Add set</button>
+    <button class="primary" id="log-save">Save workout</button></form>`;
+  document.body.append(dlg);
+  const $l = s => dlg.querySelector(s);
+  $l('[data-x]').onclick = () => dlg.close();
+  let current = null;
+
+  function setRow(reps = '', kg = '') {
+    const row = document.createElement('div');
+    row.className = 'log-set';
+    row.innerHTML = `<span class="log-n"></span><input type="number" min="1" max="500" step="1" inputmode="numeric" required aria-label="Reps"><input type="number" min="0" max="1000" step="0.5" inputmode="decimal" aria-label="Weight in kg" placeholder="0"><button type="button" class="delete" aria-label="Remove set">×</button>`;
+    const [r, k] = row.querySelectorAll('input'); r.value = reps; k.value = kg;
+    row.querySelector('button').onclick = () => { if ($l('#log-sets').children.length > 1) { row.remove(); renumber(); } };
+    $l('#log-sets').append(row); renumber();
+    return r;
+  }
+  function renumber() { [...$l('#log-sets').children].forEach((row, i) => { row.querySelector('.log-n').textContent = i + 1; }); }
+  $l('#log-add').onclick = () => { const rows = $l('#log-sets').children, last = rows[rows.length - 1]; const [r, k] = last ? last.querySelectorAll('input') : []; setRow(r?.value || '', k?.value || '').focus(); };
+
+  function open(name) {
+    current = name;
+    const h = history(name), last = h[0];
+    $l('#log-title').textContent = name;
+    $l('#log-last').textContent = last ? `Last time (${fmtDate(last.date)}): ${setsText(last.sets)} · best ${r1(best(h))} kg` : 'First time logging this one. Add each set below.';
+    $l('#log-date').value = today(); $l('#log-date').max = today();
+    $l('#log-sets').replaceChildren();
+    (last ? last.sets : [{ reps: '', kg: '' }, { reps: '', kg: '' }, { reps: '', kg: '' }]).forEach(s => setRow(s.reps, s.kg));
+    dlg.showModal();
+  }
+  $l('#log-form').onsubmit = e => {
+    e.preventDefault();
+    const sets = [...$l('#log-sets').children].map(row => { const [r, k] = row.querySelectorAll('input'); return { reps: Math.round(Number(r.value) || 0), kg: r1(k.value) }; }).filter(s => s.reps > 0);
+    if (!sets.length) return toast('Add at least one set with reps');
+    const x = readX();
+    x.workouts.push({ id: crypto.randomUUID(), date: $l('#log-date').value || today(), at: new Date().toISOString(), exercise: current, muscle, sets });
+    try { localStorage.setItem(XKEY, JSON.stringify(x)); } catch { return toast('Storage unavailable'); }
+    dlg.close(); toast('Workout saved'); decorate();
+  };
+
+  function decorate() {
+    document.querySelectorAll('.exercise-card').forEach(card => {
+      const name = card.querySelector('h2')?.textContent;
+      if (!name) return;
+      let bar = card.querySelector('.log-bar');
+      if (!bar) {
+        bar = document.createElement('div'); bar.className = 'log-bar';
+        bar.innerHTML = '<small></small><button type="button" class="add-link">＋ Log sets</button>';
+        bar.querySelector('button').onclick = () => open(name);
+        card.querySelector('footer')?.before(bar);
+      }
+      const h = history(name);
+      bar.querySelector('small').textContent = h.length ? `Last: ${setsText(h[0].sets)} · ${fmtDate(h[0].date)}` : 'Not logged yet';
+    });
+  }
+  decorate();
+  addEventListener('storage', e => { if (e.key === XKEY) decorate(); });
+})();

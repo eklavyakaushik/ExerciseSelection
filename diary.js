@@ -21,7 +21,7 @@
     if (saved && typeof saved === 'object') store = { ...store, ...saved, goals: { ...store.goals, ...(saved.goals || {}) } };
   } catch {}
   for (const k of ['water', 'notes', 'completed']) if (!store[k] || typeof store[k] !== 'object' || Array.isArray(store[k])) store[k] = {};
-  for (const k of ['burned', 'myFoods']) if (!Array.isArray(store[k])) store[k] = [];
+  for (const k of ['burned', 'myFoods', 'templates']) if (!Array.isArray(store[k])) store[k] = [];
 
   function persist() {
     try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { toast('Storage unavailable. Export your data before closing.'); }
@@ -173,6 +173,8 @@
     const list = el('div', { class: 'qt-menu', role: 'menu' },
       item('Quick add calories', () => openFood(meal, 'quick')),
       item('Copy from yesterday', () => { const n = copyMeal(shift(d, -1), d, meal); if (!n) return toast(`No ${mealLabel(meal).toLowerCase()} logged yesterday`); if (save()) toast(`Copied ${n} item${n > 1 ? 's' : ''} from yesterday`); render(); }),
+      item('Save meal as template', () => saveTemplate(meal, d)),
+      item('Add a template…', () => openFood(meal, 'templates')),
       item('Copy to tomorrow', () => { const n = copyMeal(d, shift(d, 1), meal); if (!n) return toast('Nothing to copy yet'); if (save()) toast(`Copied ${n} item${n > 1 ? 's' : ''} to tomorrow`); }),
       item('Clear this meal', () => { const n = foodsFor(d).filter(f => f.meal === meal).length; if (!n || !confirm(`Remove all ${n} item(s) from ${mealLabel(meal)}?`)) return; data.foods = data.foods.filter(f => !(f.date === d && f.meal === meal)); save(); render(); }));
     menu.append(list);
@@ -188,6 +190,7 @@
       const items = entries.filter(f => f.meal === meal);
       const body = el('tbody', { class: 'meal' });
       body.append(i === 0 ? headRow(label) : el('tr', { class: 'meal-head' }, el('th', { scope: 'rowgroup', colspan: '6', text: label })));
+      if (!items.length) body.append(el('tr', { class: 'meal-empty' }, el('td', { colspan: '6', text: 'Nothing logged yet' })));
       for (const f of items) {
         const servings = Number(f.servings) || 1;
         const detail = f.quick ? 'Calories only' : `${f.serving || '1 serving'}${servings !== 1 ? ` × ${r1(servings)}` : ''}`;
@@ -232,7 +235,12 @@
   function renderWater(d) {
     const ml = store.water[d] || 0;
     const setWater = v => { const n = Math.max(0, Math.min(20000, v)); if (n) store.water[d] = n; else delete store.water[d]; persist(); renderWater(d); };
-    const glasses = el('div', { class: 'glasses', 'aria-hidden': 'true' }, ...Array.from({ length: WATER_GOAL_ML / GLASS_ML }, (_, i) => el('i', { class: ml >= (i + 1) * GLASS_ML ? 'full' : '' })));
+    // Tap a glass to fill up to it; tap the last full glass again to empty it.
+    const glasses = el('div', { class: 'glasses', role: 'group', 'aria-label': 'Glasses of water' }, ...Array.from({ length: WATER_GOAL_ML / GLASS_ML }, (_, i) => {
+      const upTo = (i + 1) * GLASS_ML, full = ml >= upTo;
+      return el('button', { type: 'button', class: full ? 'full' : '', 'aria-label': `${i + 1} glass${i ? 'es' : ''} (${upTo} ml)`, 'aria-pressed': String(full),
+        onclick: () => setWater(full && ml < upTo + GLASS_ML ? i * GLASS_ML : upTo) });
+    }));
     waterWrap.replaceChildren(el('h3', { text: 'Water' }),
       el('p', { class: 'water-val' }, el('strong', { text: `${ml.toLocaleString('en-IN')} ml` }), ` of ${WATER_GOAL_ML.toLocaleString('en-IN')} ml · ${Math.floor(ml / GLASS_ML)} glasses`),
       glasses,
@@ -380,26 +388,108 @@
   };
   panes.create = createForm;
 
-  const tabDefs = [['search', 'Search'], ['quick', 'Quick add'], ['create', 'Create food']];
+  // Templates pane: a saved set of foods added in one tap.
+  const tplList = el('div', { class: 'fd-results' });
+  const tplPane = el('div', { class: 'fd-pane' }, el('p', { text: 'Save a meal with Quick tools → "Save meal as template", then add it here in one tap.' }), tplList);
+  function renderTemplates() {
+    tplList.replaceChildren();
+    if (!store.templates.length) return tplList.append(el('p', { class: 'fd-empty', text: 'No templates yet.' }));
+    for (const t of store.templates) {
+      const tot = sum(t.items);
+      tplList.append(el('div', { class: 'fd-tpl' },
+        el('button', { type: 'button', class: 'fd-result', onclick: () => {
+          for (const f of t.items) addEntry(fd.meal, f, Number(f.servings) || 1, f.quick ? { quick: true } : {});
+          if (save()) toast(`Added "${t.name}" to ${mealLabel(fd.meal)}`);
+          foodDialog.close(); render();
+        } }, el('span', {}, el('strong', { text: t.name }), el('small', { text: t.items.map(f => f.name).join(', ') })), el('b', { text: `${kcal(tot.calories)} kcal` })),
+        el('button', { type: 'button', class: 'delete', 'aria-label': `Delete template ${t.name}`, text: '×', onclick: () => {
+          if (!confirm(`Delete template "${t.name}"?`)) return;
+          store.templates = store.templates.filter(x => x.id !== t.id); persist(); renderTemplates();
+        } })));
+    }
+  }
+  panes.templates = tplPane;
+  function saveTemplate(meal, d) {
+    const items = foodsFor(d).filter(f => f.meal === meal);
+    if (!items.length) return toast(`Log some ${mealLabel(meal).toLowerCase()} first`);
+    const name = (prompt('Name this template', `My ${mealLabel(meal).toLowerCase()}`) || '').trim().slice(0, 60);
+    if (!name) return;
+    const keep = items.map(f => ({ name: f.name, serving: f.serving || '1 serving', servings: Number(f.servings) || 1, base: baseOf(f), quick: f.quick || undefined, ...Object.fromEntries(KEYS.map(k => [k, f[k]])) }));
+    store.templates = store.templates.filter(t => t.name.toLowerCase() !== name.toLowerCase());
+    store.templates.unshift({ id: crypto.randomUUID(), name, items: keep });
+    persist(); toast(`Saved template "${name}"`);
+  }
+
+  // Scan pane: barcode → Open Food Facts (free, public). Camera where the browser can read barcodes, typing everywhere.
+  const scanCode = el('input', { id: 'fd-barcode', inputmode: 'numeric', pattern: '[0-9]{6,14}', maxlength: '14', placeholder: 'e.g. 8901058000290', autocomplete: 'off' });
+  const scanVideo = el('video', { class: 'fd-video', playsinline: true, muted: true, hidden: true });
+  const scanMsg = el('p', { class: 'fd-empty' });
+  const camBtn = el('button', { type: 'button', class: 'secondary fd-cam', text: '📷 Scan with camera' });
+  const scanForm = el('form', { class: 'fd-pane' }, el('p', { text: 'Scan the barcode on a packet, or type its number.' }), camBtn, scanVideo,
+    field('Barcode number', scanCode), el('button', { type: 'submit', class: 'primary', text: 'Look up' }), scanMsg);
+  panes.scan = scanForm;
+  let camStream = null, camTimer = null;
+  function stopCamera() { clearInterval(camTimer); camTimer = null; camStream?.getTracks().forEach(t => t.stop()); camStream = null; scanVideo.hidden = true; }
+  camBtn.hidden = !('BarcodeDetector' in window && navigator.mediaDevices?.getUserMedia);
+  camBtn.onclick = async () => {
+    if (camStream) return stopCamera();
+    try {
+      const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
+      camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      scanVideo.srcObject = camStream; scanVideo.hidden = false; await scanVideo.play();
+      scanMsg.textContent = 'Point the camera at the barcode…';
+      camTimer = setInterval(async () => {
+        const [hit] = await detector.detect(scanVideo).catch(() => []);
+        if (hit) { stopCamera(); scanCode.value = hit.rawValue; lookup(hit.rawValue); }
+      }, 300);
+    } catch { stopCamera(); scanMsg.textContent = 'Camera not available. Type the barcode number instead.'; }
+  };
+  async function lookup(code) {
+    scanMsg.textContent = 'Looking it up…';
+    try {
+      const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name,brands,nutriments,serving_size,serving_quantity`);
+      const j = await r.json();
+      const p = j.product, n = p?.nutriments;
+      if (!p || !n) { scanMsg.textContent = 'Not found in Open Food Facts. Use Create food to add it from the label.'; return; }
+      const per100 = { calories: n['energy-kcal_100g'] ?? (n.energy_100g ? n.energy_100g / 4.184 : 0), carbs: n.carbohydrates_100g || 0, fat: n.fat_100g || 0, protein: n.proteins_100g || 0 };
+      const q = Number(p.serving_quantity);
+      const name = [p.product_name, p.brands?.split(',')[0]].filter(Boolean).join(' · ').slice(0, 100) || `Barcode ${code}`;
+      const food = q > 0 ? { name, serving: p.serving_size || `${q} g`, base: Object.fromEntries(KEYS.map(k => [k, r1(per100[k] * q / 100)])) }
+        : { name, serving: '100 g', base: Object.fromEntries(KEYS.map(k => [k, r1(per100[k])])) };
+      // Keep it in My Foods so search finds it next time.
+      store.myFoods = store.myFoods.filter(f => !(f.name.toLowerCase() === food.name.toLowerCase() && f.serving === food.serving));
+      store.myFoods.unshift({ id: crypto.randomUUID(), ...food, barcode: code });
+      persist();
+      scanMsg.textContent = '';
+      showTab('search'); pick(food);
+    } catch { scanMsg.textContent = 'Could not reach Open Food Facts. Check your internet and try again.'; }
+  }
+  scanForm.onsubmit = e => { e.preventDefault(); const c = scanCode.value.replace(/\D/g, ''); if (c.length < 6) return scanCode.reportValidity(); lookup(c); };
+
+  const tabDefs = [['search', 'Search'], ['quick', 'Quick add'], ['create', 'Create'], ['templates', 'Templates'], ['scan', 'Scan']];
   const tabBtns = Object.fromEntries(tabDefs.map(([k, l]) => [k, el('button', { type: 'button', role: 'tab', text: l, onclick: () => showTab(k) })]));
   tabs.append(...Object.values(tabBtns));
   function showTab(k) {
     for (const [name, pane] of Object.entries(panes)) pane.hidden = name !== k;
     for (const [name, b] of Object.entries(tabBtns)) { b.classList.toggle('active', name === k); b.setAttribute('aria-selected', String(name === k)); }
-    const focus = { search: picked.hidden ? search : servings, quick: quick.calories, create: cName }[k];
-    setTimeout(() => focus.focus());
+    if (k !== 'scan') stopCamera();
+    if (k === 'templates') renderTemplates();
+    const focus = { search: picked.hidden ? search : servings, quick: quick.calories, create: cName, scan: scanCode }[k];
+    if (focus) setTimeout(() => focus.focus());
   }
 
   const foodDialog = el('dialog', { id: 'diary-food-dialog', class: 'diary-dialog' },
     el('div', { class: 'dialog-top' }, title, el('button', { type: 'button', 'aria-label': 'Close', text: '×', onclick: () => foodDialog.close() })),
-    field('Meal', mealSelect), tabs, panes.search, panes.quick, panes.create);
+    field('Meal', mealSelect), tabs, panes.search, panes.quick, panes.create, panes.templates, panes.scan);
   document.body.append(foodDialog);
+  foodDialog.addEventListener('close', stopCamera);
 
   function openFood(meal, mode, editId) {
     fd.meal = meal; fd.editId = editId || null; fd.picked = null;
     mealSelect.value = meal;
     title.textContent = fd.editId ? 'Edit entry' : `Add food to ${mealLabel(meal)}`;
-    for (const f of [searchForm, quickForm, createForm]) f.reset();
+    for (const f of [searchForm, quickForm, createForm, scanForm]) f.reset();
+    scanMsg.textContent = '';
     cSave.checked = true;
     search.value = ''; picked.hidden = true; results.hidden = false; search.closest('label').hidden = false;
     tabs.hidden = !!fd.editId; removeBtn.hidden = !fd.editId; pickBtn.textContent = fd.editId ? 'Save changes' : 'Add to diary';
@@ -518,13 +608,37 @@
     persist(); gDialog.close(); render(); toast('Goals updated');
   };
 
-  // Export now includes the diary extras (water, notes, exercise, My Foods, goals).
+  // Export includes the diary (water, notes, exercise, My Foods, templates, goals) and extras (weights, workouts).
   const exportBtn = document.getElementById('export');
   if (exportBtn) exportBtn.onclick = () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ ...data, diary: store }, null, 2)], { type: 'application/json' }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ ...data, diary: store, extras: (() => { try { return JSON.parse(localStorage.getItem('form-extras-v1')); } catch { return null; } })() }, null, 2)], { type: 'application/json' }));
     const a = el('a', { href: url, download: 'form-fitness-backup.json' });
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  // Swipe left/right on the diary to change day (phones).
+  let touch = null;
+  section.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1 || e.target.closest('input,textarea,select,.diary-table-wrap,dialog')) { touch = null; return; }
+    touch = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
+  }, { passive: true });
+  section.addEventListener('touchend', e => {
+    if (!touch) return;
+    const dx = e.changedTouches[0].clientX - touch.x, dy = e.changedTouches[0].clientY - touch.y;
+    const ok = Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.8 && Date.now() - touch.t < 600;
+    touch = null;
+    if (!ok) return;
+    dateInput.value = shift(day(), dx < 0 ? 1 : -1); render();
+    root.classList.remove('swipe-l', 'swipe-r'); void root.offsetWidth; root.classList.add(dx < 0 ? 'swipe-l' : 'swipe-r');
+  }, { passive: true });
+
+  // Read-only helpers for extras.js (Progress tab).
+  window.diaryApi = {
+    goals, foodsFor, sum, shift, iso, parse,
+    burnedOn: d => store.burned.filter(b => b.date === d).reduce((n, b) => n + b.calories, 0),
+    waterOn: d => store.water[d] || 0,
+    render,
   };
 
   render();
