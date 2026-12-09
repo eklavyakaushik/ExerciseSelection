@@ -412,3 +412,6 @@ aside{position:fixed}
 .fd-unit{flex:none;align-items:stretch;border-radius:var(--r-sm)}
 .fd-unit[hidden]{display:none}
 .fd-unit button{padding:0 14px;font-size:12px}
+
+/* iPhone zooms in on any text box under 16px when you tap it; keep them at 16px on phones. */
+@media (max-width:800px),(pointer:coarse){input,select,textarea{font-size:16px!important}}
