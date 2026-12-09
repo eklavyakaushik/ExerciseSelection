@@ -52,12 +52,17 @@
   const foodsFor = d => data.foods.filter(f => f.date === d);
   // Serving text -> grams in one serving ("1 roti (40 g)" -> 40), or 0.
   const gramsOf = serving => { const m = /(\d+(?:\.\d+)?)\s*(?:g|gm|gms|gram|grams|ml)(?![a-z])/i.exec(serving || ''); return m ? Number(m[1]) : 0; };
-  // "5 cashews (9 g)" -> { n: 5, noun: 'cashews' }; only counts of 2 or more (a count of 1 is just a serving).
-  const NOT_PIECES = /^(g|gm|gms|gram|grams|ml|tbsp|tsp|scoop|scoops|rounded|cup|cups|bowl|bowls|katori|medium|small|large|glass|serving|servings)$/i;
+  // Serving that starts with a count of things -> { n, one, many }:
+  // "5 cashews (9 g)" -> 5 cashew(s), "1 egg (50 g)" -> 1 egg(s), "1 roti (40 g) + ..." -> 1 roti(s).
+  // Not for weights or measures ("100 g", "1 tbsp", "1 rounded scoop", "1 medium").
+  const NOT_PIECES = /^(g|gm|gms|gram|grams|kg|ml|l|tbsp|tsp|scoop|scoops|rounded|heaped|cup|cups|bowl|bowls|katori|plate|medium|small|large|big|glass|serving|servings|pack|packet|slice|slices|piece|pieces)$/i;
   const piecesOf = serving => {
-    const m = /^\s*(\d+)\s+([a-z]+)/i.exec(serving || '');
-    return m && Number(m[1]) >= 2 && !NOT_PIECES.test(m[2]) ? { n: Number(m[1]), noun: m[2].toLowerCase() } : null;
+    const m = /^\s*(\d+)\s+([a-z]+(?: [a-z]+)?)\s*(?:\(|\+|$)/i.exec(serving || '');
+    if (!m || NOT_PIECES.test(m[2].split(' ')[0])) return null;
+    const many = m[2].toLowerCase(), one = many.replace(/(?<!s)s$/, '');
+    return { n: Number(m[1]), one, many: many === one ? `${one}s` : many };
   };
+  const piecesText = (count, p) => `${count} ${count === 1 ? p?.one || 'piece' : p?.many || 'pieces'}`;
 
   // ---------- goals ----------
   function maintenance() {
@@ -207,7 +212,7 @@
       if (!items.length) body.append(el('tr', { class: 'meal-empty' }, el('td', { colspan: '6', text: 'Nothing logged yet' })));
       for (const f of items) {
         const servings = Number(f.servings) || 1;
-        const detail = f.quick ? 'Calories only' : f.grams ? `${r1(f.grams)} g` : f.pieces ? `${f.pieces} ${piecesOf(f.serving)?.noun || 'pieces'}` : `${f.serving || '1 serving'}${servings !== 1 ? ` × ${r1(servings)}` : ''}`;
+        const detail = f.quick ? 'Calories only' : f.grams ? `${r1(f.grams)} g` : f.pieces ? piecesText(f.pieces, piecesOf(f.serving)) : `${f.serving || '1 serving'}${servings !== 1 ? ` × ${r1(servings)}` : ''}`;
         body.append(el('tr', { class: 'food-row' },
           el('td', {}, el('button', { type: 'button', class: 'food-link', title: 'Edit servings', onclick: () => openFood(meal, 'edit', f.id) }, el('strong', { text: f.name }), el('small', { text: detail }))),
           ...numCells(f, 'n'),
@@ -351,7 +356,7 @@
     searchForm.querySelector('#fd-picked-serving').textContent = `${food.serving} · ${kcal(food.base.calories)} kcal per serving`;
     // Counted foods show pieces instead of servings (5 cashews = 1 serving would only confuse).
     unitBtns.g.hidden = !fd.pickedGrams; unitBtns.piece.hidden = !fd.pickedPieces; unitBtns.serving.hidden = !!fd.pickedPieces;
-    if (fd.pickedPieces) unitBtns.piece.textContent = fd.pickedPieces.noun;
+    if (fd.pickedPieces) unitBtns.piece.textContent = fd.pickedPieces.many;
     unit.hidden = !fd.pickedGrams && !fd.pickedPieces;
     const ok = u => u === 'g' ? !!fd.pickedGrams : u === 'piece' ? !!fd.pickedPieces : !fd.pickedPieces;
     servings.value = Math.round((Number(s) || 1) * 100) / 100; unit.value = 'serving';
