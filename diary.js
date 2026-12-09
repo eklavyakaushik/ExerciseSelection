@@ -50,6 +50,14 @@
   const mealLabel = m => (MEALS.find(x => x[0] === m) || [m, m])[1];
   const sum = list => Object.fromEntries(KEYS.map(k => [k, list.reduce((n, x) => n + (Number(x[k]) || 0), 0)]));
   const foodsFor = d => data.foods.filter(f => f.date === d);
+  // Serving text -> grams in one serving ("1 roti (40 g)" -> 40), or 0.
+  const gramsOf = serving => { const m = /(\d+(?:\.\d+)?)\s*(?:g|gm|gms|gram|grams|ml)(?![a-z])/i.exec(serving || ''); return m ? Number(m[1]) : 0; };
+  // "5 cashews (9 g)" -> { n: 5, noun: 'cashews' }; only counts of 2 or more (a count of 1 is just a serving).
+  const NOT_PIECES = /^(g|gm|gms|gram|grams|ml|tbsp|tsp|scoop|scoops|rounded|cup|cups|bowl|bowls|katori|medium|small|large|glass|serving|servings)$/i;
+  const piecesOf = serving => {
+    const m = /^\s*(\d+)\s+([a-z]+)/i.exec(serving || '');
+    return m && Number(m[1]) >= 2 && !NOT_PIECES.test(m[2]) ? { n: Number(m[1]), noun: m[2].toLowerCase() } : null;
+  };
 
   // ---------- goals ----------
   function maintenance() {
@@ -199,7 +207,7 @@
       if (!items.length) body.append(el('tr', { class: 'meal-empty' }, el('td', { colspan: '6', text: 'Nothing logged yet' })));
       for (const f of items) {
         const servings = Number(f.servings) || 1;
-        const detail = f.quick ? 'Calories only' : f.grams ? `${r1(f.grams)} g` : `${f.serving || '1 serving'}${servings !== 1 ? ` × ${r1(servings)}` : ''}`;
+        const detail = f.quick ? 'Calories only' : f.grams ? `${r1(f.grams)} g` : f.pieces ? `${f.pieces} ${piecesOf(f.serving)?.noun || 'pieces'}` : `${f.serving || '1 serving'}${servings !== 1 ? ` × ${r1(servings)}` : ''}`;
         body.append(el('tr', { class: 'food-row' },
           el('td', {}, el('button', { type: 'button', class: 'food-link', title: 'Edit servings', onclick: () => openFood(meal, 'edit', f.id) }, el('strong', { text: f.name }), el('small', { text: detail }))),
           ...numCells(f, 'n'),
@@ -299,11 +307,12 @@
   const results = el('div', { class: 'fd-results', role: 'listbox', 'aria-label': 'Foods' });
   const picked = el('div', { class: 'fd-picked', hidden: true });
   const servings = numInput('fd-servings', { min: '0.01', max: '100', value: '1', required: true });
-  // Amount can be typed in grams when the serving says how many grams it is ("100 g", "1 roti (40 g)").
-  // Unit toggle (grams | servings); `unit.value` holds the current choice.
-  const unitBtns = Object.fromEntries([['g', 'grams'], ['serving', 'servings']].map(([u, text]) =>
+  // Amount can be typed in grams when the serving says how many grams it is ("100 g", "1 roti (40 g)"),
+  // and in pieces when it starts with a count ("5 cashews (9 g)").
+  // Unit toggle (grams | pieces | servings); `unit.value` holds the current choice.
+  const unitBtns = Object.fromEntries([['g', 'grams'], ['piece', 'pieces'], ['serving', 'servings']].map(([u, text]) =>
     [u, el('button', { type: 'button', text, 'aria-pressed': 'false', onclick: () => setUnit(u) })]));
-  const unit = el('div', { class: 'g-mode fd-unit', id: 'fd-unit', role: 'group', 'aria-label': 'Unit' }, unitBtns.g, unitBtns.serving);
+  const unit = el('div', { class: 'g-mode fd-unit', id: 'fd-unit', role: 'group', 'aria-label': 'Unit' }, unitBtns.g, unitBtns.piece, unitBtns.serving);
   unit.value = 'serving';
   const amountLabel = el('div', { class: 'fd-amount' }, el('label', { for: 'fd-servings', text: 'Amount' }), el('div', { class: 'fd-amount-row' }, servings, unit));
   const preview = el('div', { class: 'fd-preview' });
@@ -314,16 +323,17 @@
   const searchForm = el('form', { class: 'fd-pane' }, field('Search foods', search), results, picked);
   panes.search = searchForm;
 
-  const gramsOf = serving => { const m = /(\d+(?:\.\d+)?)\s*(?:g|gm|gms|gram|grams|ml)(?![a-z])/i.exec(serving || ''); return m ? Number(m[1]) : 0; };
-  const inGrams = () => unit.value === 'g' && fd.pickedGrams > 0;
-  // Amount box -> number of servings.
-  const pickedServings = () => { const v = Number(servings.value) || 0; return inGrams() ? v / fd.pickedGrams : v; };
+  // Size of one unit, in servings' terms: the amount box divided by this is the number of servings.
+  const unitSize = u => u === 'g' ? fd.pickedGrams : u === 'piece' ? fd.pickedPieces?.n || 0 : 1;
+  const pickedServings = () => { const v = Number(servings.value) || 0, k = unitSize(unit.value); return k ? v / k : v; };
   function setUnit(u) {
     const s = pickedServings();
     unit.value = u;
     for (const [k, b] of Object.entries(unitBtns)) { b.classList.toggle('active', k === u); b.setAttribute('aria-pressed', String(k === u)); }
-    servings.max = inGrams() ? '20000' : '100'; servings.min = inGrams() ? '0.1' : '0.01';
-    if (s > 0) servings.value = inGrams() ? r1(s * fd.pickedGrams) : Math.round(s * 100) / 100;
+    servings.max = u === 'g' ? '20000' : u === 'piece' ? '1000' : '100';
+    servings.min = u === 'g' ? '0.1' : u === 'piece' ? '1' : '0.01';
+    servings.step = u === 'piece' ? '1' : 'any';
+    if (s > 0) servings.value = u === 'g' ? r1(s * fd.pickedGrams) : u === 'piece' ? Math.round(s * fd.pickedPieces.n) : Math.round(s * 100) / 100;
     renderPreview();
   }
   function renderPreview() {
@@ -331,14 +341,21 @@
     preview.replaceChildren(...NUTRIENTS.map(([k, label, unit]) => el('div', {}, el('span', { text: label }), el('strong', { text: `${num((b[k] || 0) * s, k)} ${unit}` }))));
   }
   servings.addEventListener('input', renderPreview);
-  function pick(food, s = 1, preferGrams = true) {
+  // prefer: the unit to start in when the food has it ('piece' first, then 'g', for a new pick).
+  function pick(food, s = 1, prefer) {
     fd.picked = food;
-    fd.pickedGrams = food.serving === 'Quick add' ? 0 : gramsOf(food.serving);
+    const quick = food.serving === 'Quick add';
+    fd.pickedGrams = quick ? 0 : gramsOf(food.serving);
+    fd.pickedPieces = quick ? null : piecesOf(food.serving);
     searchForm.querySelector('#fd-picked-name').textContent = food.name;
     searchForm.querySelector('#fd-picked-serving').textContent = `${food.serving} · ${kcal(food.base.calories)} kcal per serving`;
-    unit.hidden = !fd.pickedGrams;
+    // Counted foods show pieces instead of servings (5 cashews = 1 serving would only confuse).
+    unitBtns.g.hidden = !fd.pickedGrams; unitBtns.piece.hidden = !fd.pickedPieces; unitBtns.serving.hidden = !!fd.pickedPieces;
+    if (fd.pickedPieces) unitBtns.piece.textContent = fd.pickedPieces.noun;
+    unit.hidden = !fd.pickedGrams && !fd.pickedPieces;
+    const ok = u => u === 'g' ? !!fd.pickedGrams : u === 'piece' ? !!fd.pickedPieces : !fd.pickedPieces;
     servings.value = Math.round((Number(s) || 1) * 100) / 100; unit.value = 'serving';
-    setUnit(fd.pickedGrams && preferGrams ? 'g' : 'serving');
+    setUnit([prefer, 'piece', 'g', 'serving'].find(u => u && ok(u)) || 'piece');
     picked.hidden = false; results.hidden = true; search.closest('label').hidden = true;
     renderPreview(); servings.focus(); servings.select();
   }
@@ -347,6 +364,9 @@
     const q = search.value.trim().toLowerCase();
     const mine = store.myFoods.map(f => ({ ...f, source: 'My food' }));
     const recent = recentFoods().filter(r => !mine.some(m => m.name.toLowerCase() === r.name.toLowerCase() && m.serving === r.serving));
+    // A library food you have logged shows up as recent: keep its other names so "kaju" still finds it.
+    const libAliases = new Map((window.FOOD_LIBRARY || []).map(f => [f.name.toLowerCase(), f.aliases || []]));
+    for (const f of [...mine, ...recent]) if (!f.aliases && libAliases.has(f.name.toLowerCase())) f.aliases = libAliases.get(f.name.toLowerCase());
     const seen = new Set([...mine, ...recent].map(f => `${f.name}|${f.serving}`.toLowerCase()));
     const library = (window.FOOD_LIBRARY || []).filter(f => !seen.has(`${f.name}|${f.serving}`.toLowerCase()))
       .map(f => ({ name: f.name, serving: f.serving, aliases: f.aliases || [], base: Object.fromEntries(KEYS.map(k => [k, Number(f[k]) || 0])), source: 'Library' }));
@@ -367,13 +387,14 @@
     e.preventDefault();
     const s = pickedServings();
     if (!fd.picked || !(s > 0)) return servings.reportValidity();
-    const grams = inGrams() ? r1(servings.value) : undefined;
+    const grams = unit.value === 'g' ? r1(servings.value) : undefined;
+    const pieces = unit.value === 'piece' ? Math.round(Number(servings.value)) : undefined;
     if (fd.editId) {
       const f = data.foods.find(x => x.id === fd.editId);
-      if (f) { f.base = baseOf(f); f.servings = s; f.grams = grams; f.meal = fd.meal; f.serving = f.serving || '1 serving'; applyServings(f); }
+      if (f) { f.base = baseOf(f); f.servings = s; f.grams = grams; f.pieces = pieces; f.meal = fd.meal; f.serving = f.serving || '1 serving'; applyServings(f); }
       if (save()) toast('Entry updated');
     } else {
-      addEntry(fd.meal, fd.picked, s, grams ? { grams } : {});
+      addEntry(fd.meal, fd.picked, s, grams ? { grams } : pieces ? { pieces } : {});
       if (save()) toast(`Added to ${mealLabel(fd.meal)}`);
     }
     foodDialog.close(); render();
@@ -535,7 +556,7 @@
       if (!f) return foodDialog.close();
       showTab('search');
       if (f.quick) { pick({ name: 'Quick add', serving: 'Quick add', base: baseOf(f) }, f.servings || 1); }
-      else pick({ name: f.name, serving: f.serving || '1 serving', base: baseOf(f) }, Number(f.servings) || 1, !!f.grams);
+      else pick({ name: f.name, serving: f.serving || '1 serving', base: baseOf(f) }, Number(f.servings) || 1, f.grams ? 'g' : f.pieces ? 'piece' : 'serving');
     } else showTab(mode === 'edit' ? 'search' : mode);
   }
 
