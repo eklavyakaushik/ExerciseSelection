@@ -295,7 +295,7 @@
   const panes = {};
 
   // Search pane
-  const search = el('input', { id: 'fd-search', type: 'search', placeholder: 'Search your recent foods and My Foods', autocomplete: 'off' });
+  const search = el('input', { id: 'fd-search', type: 'search', placeholder: 'Search foods, e.g. roti, paneer, banana', autocomplete: 'off' });
   const results = el('div', { class: 'fd-results', role: 'listbox', 'aria-label': 'Foods' });
   const picked = el('div', { class: 'fd-picked', hidden: true });
   const servings = numInput('fd-servings', { min: '0.01', max: '100', value: '1', required: true });
@@ -325,10 +325,15 @@
     const q = search.value.trim().toLowerCase();
     const mine = store.myFoods.map(f => ({ ...f, source: 'My food' }));
     const recent = recentFoods().filter(r => !mine.some(m => m.name.toLowerCase() === r.name.toLowerCase() && m.serving === r.serving));
-    const all = [...mine, ...recent].filter(f => !q || f.name.toLowerCase().includes(q)).slice(0, 30);
+    const seen = new Set([...mine, ...recent].map(f => `${f.name}|${f.serving}`.toLowerCase()));
+    const library = (window.FOOD_LIBRARY || []).filter(f => !seen.has(`${f.name}|${f.serving}`.toLowerCase()))
+      .map(f => ({ name: f.name, serving: f.serving, aliases: f.aliases || [], base: Object.fromEntries(KEYS.map(k => [k, Number(f[k]) || 0])), source: 'Library' }));
+    const hit = f => !q || f.name.toLowerCase().includes(q) || (f.aliases || []).some(a => a.toLowerCase().includes(q));
+    // Your own foods first; with no search text, the library waits until you type.
+    const all = [...mine, ...recent].filter(hit).concat(q ? library.filter(hit) : []).slice(0, 40);
     results.replaceChildren(el('div', { class: 'fd-results-label', text: q ? 'Matches' : 'Recent & My Foods' }));
     if (!all.length) {
-      results.append(el('p', { class: 'fd-empty', text: q ? 'No match in your foods yet. Use Create food to add it once, then it will show up here.' : 'Foods you log will appear here so you can add them again in one tap.' }));
+      results.append(el('p', { class: 'fd-empty', text: q ? 'No match yet. Use Create food to add it once, then it will show up here.' : 'Foods you log will appear here so you can add them again in one tap.' }));
       return;
     }
     for (const f of all) results.append(el('button', { type: 'button', class: 'fd-result', role: 'option', onclick: () => pick(f) },

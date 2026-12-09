@@ -1,8 +1,8 @@
 // Offline support. Pages, scripts and styles: network first (so a new deploy shows up at once), cache as fallback.
 // Images and fonts: cache first. Other sites (Supabase, Open Food Facts) are never cached.
-const CACHE = 'form-v1';
+const CACHE = 'form-v2';
 const SHELL = ['./', 'index.html', 'exercises.html', 'style.css', 'anatomy.css', 'diary.css', 'ui.css',
-  'cloud.js', 'app.js', 'diary.js', 'model.js', 'realmodel.js', 'maintenance.js', 'extras.js', 'exercises.js',
+  'cloud.js', 'app.js', 'diary.js', 'model.js', 'realmodel.js', 'maintenance.js', 'extras.js', 'exercises.js', 'food-library.js',
   'anatomy-two-views.jpg', 'assets/anatomy.jpg', 'icons/icon-192.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => {
