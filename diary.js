@@ -300,8 +300,12 @@
   const picked = el('div', { class: 'fd-picked', hidden: true });
   const servings = numInput('fd-servings', { min: '0.01', max: '100', value: '1', required: true });
   // Amount can be typed in grams when the serving says how many grams it is ("100 g", "1 roti (40 g)").
-  const unit = el('select', { id: 'fd-unit', 'aria-label': 'Unit' });
-  const amountLabel = el('label', { class: 'fd-amount' }, el('span', { text: 'Amount' }), el('div', { class: 'fd-amount-row' }, servings, unit));
+  // Unit toggle (grams | servings); `unit.value` holds the current choice.
+  const unitBtns = Object.fromEntries([['g', 'grams'], ['serving', 'servings']].map(([u, text]) =>
+    [u, el('button', { type: 'button', text, 'aria-pressed': 'false', onclick: () => setUnit(u) })]));
+  const unit = el('div', { class: 'g-mode fd-unit', id: 'fd-unit', role: 'group', 'aria-label': 'Unit' }, unitBtns.g, unitBtns.serving);
+  unit.value = 'serving';
+  const amountLabel = el('div', { class: 'fd-amount' }, el('label', { for: 'fd-servings', text: 'Amount' }), el('div', { class: 'fd-amount-row' }, servings, unit));
   const preview = el('div', { class: 'fd-preview' });
   const pickBtn = el('button', { type: 'submit', class: 'primary', text: 'Add to diary' });
   const removeBtn = el('button', { type: 'button', class: 'secondary danger', text: 'Remove from diary', hidden: true });
@@ -317,11 +321,11 @@
   function setUnit(u) {
     const s = pickedServings();
     unit.value = u;
+    for (const [k, b] of Object.entries(unitBtns)) { b.classList.toggle('active', k === u); b.setAttribute('aria-pressed', String(k === u)); }
     servings.max = inGrams() ? '20000' : '100'; servings.min = inGrams() ? '0.1' : '0.01';
     if (s > 0) servings.value = inGrams() ? r1(s * fd.pickedGrams) : Math.round(s * 100) / 100;
     renderPreview();
   }
-  unit.addEventListener('change', () => { const u = unit.value; unit.value = u === 'g' ? 'serving' : 'g'; setUnit(u); });
   function renderPreview() {
     const s = pickedServings(), b = fd.picked?.base || {};
     preview.replaceChildren(...NUTRIENTS.map(([k, label, unit]) => el('div', {}, el('span', { text: label }), el('strong', { text: `${num((b[k] || 0) * s, k)} ${unit}` }))));
@@ -332,7 +336,6 @@
     fd.pickedGrams = food.serving === 'Quick add' ? 0 : gramsOf(food.serving);
     searchForm.querySelector('#fd-picked-name').textContent = food.name;
     searchForm.querySelector('#fd-picked-serving').textContent = `${food.serving} · ${kcal(food.base.calories)} kcal per serving`;
-    unit.replaceChildren(...(fd.pickedGrams ? [el('option', { value: 'g', text: 'grams' })] : []), el('option', { value: 'serving', text: 'servings' }));
     unit.hidden = !fd.pickedGrams;
     servings.value = Math.round((Number(s) || 1) * 100) / 100; unit.value = 'serving';
     setUnit(fd.pickedGrams && preferGrams ? 'g' : 'serving');

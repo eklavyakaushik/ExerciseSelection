@@ -406,6 +406,9 @@ aside{position:fixed}
 
 /* Add food: amount in grams or servings */
 .fd-amount{display:block}
-.fd-amount-row{display:flex;gap:8px;margin-top:6px}
+.fd-amount-row{display:flex;gap:8px;margin:6px 0 10px}
 .fd-amount-row input{flex:1;min-width:0}
-.fd-amount-row select{flex:none;width:auto;min-width:112px}
+.fd-amount>label{display:block}
+.fd-unit{flex:none;align-items:stretch;border-radius:var(--r-sm)}
+.fd-unit[hidden]{display:none}
+.fd-unit button{padding:0 14px;font-size:12px}
