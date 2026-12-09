@@ -80,6 +80,13 @@ begin
     fat     := coalesce(report_num(g -> 'grams' -> 'fat'), 0);
     protein := coalesce(report_num(g -> 'grams' -> 'protein'), 0);
   end if;
+  -- Body-weight mode: protein and fat are g per kg, carbs fill the calories that are left.
+  if g ->> 'macroMode' = 'bw' and jsonb_typeof(g -> 'bw') = 'object' then
+    w := coalesce(nullif(report_num(g -> 'bw' -> 'weight'), 0), w, 0);
+    protein := w * coalesce(report_num(g -> 'bw' -> 'proteinPerKg'), 0);
+    fat     := w * coalesce(report_num(g -> 'bw' -> 'fatPerKg'), 0);
+    carbs   := greatest(0, (cal - protein * 4 - fat * 9) / 4);
+  end if;
 end
 $$;
 

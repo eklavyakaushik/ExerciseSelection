@@ -390,3 +390,16 @@ aside{position:fixed}
 @media(max-width:760px){[data-theme=light] aside{background:rgba(243,243,241,.92)!important}[data-theme=light] nav{background:rgba(255,255,255,.85)}}
 
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* Goals dialog: macros from body weight */
+.bw-panel[hidden]{display:none}
+.bw-calc{margin-top:10px;border:1px solid var(--line);border-radius:12px;background:var(--inset);padding:6px 12px}
+.bw-line{display:grid;grid-template-columns:64px 1fr auto 82px;gap:10px;align-items:baseline;padding:7px 0;font-size:13px}
+.bw-line+.bw-line{border-top:1px solid var(--line)}
+.bw-name{font-weight:600}
+.bw-how{color:var(--muted);font-size:12px}
+.bw-kcal{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+.bw-line strong{font-variant-numeric:tabular-nums}
+.bw-total .bw-kcal{color:var(--text)}
+.g-mode button{white-space:nowrap}
+.diary-dialog [hidden]{display:none!important}

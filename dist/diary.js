@@ -61,10 +61,16 @@
       return { tdee: bmr * Number(v.activity || 1.2), weight: w };
     } catch { return null; }
   }
+  // Macros from body weight: protein and fat are grams per kg, carbs fill whatever calories are left.
+  function bwMacros(cal, weight, proteinPerKg, fatPerKg) {
+    const protein = weight * (Number(proteinPerKg) || 0), fat = weight * (Number(fatPerKg) || 0);
+    return { protein, fat, carbs: Math.max(0, (cal - protein * 4 - fat * 9) / 4) };
+  }
   function goals() {
     const g = store.goals, m = maintenance();
     const cal = Math.max(0, Math.round(g.auto && m ? m.tdee + Number(g.weekly || 0) * 7700 / 7 : Number(g.calories) || 2000));
     if (g.macroMode === 'grams' && g.grams) return { calories: cal, carbs: Number(g.grams.carbs) || 0, fat: Number(g.grams.fat) || 0, protein: Number(g.grams.protein) || 0 };
+    if (g.macroMode === 'bw' && g.bw) return { calories: cal, ...bwMacros(cal, Number(g.bw.weight) || m?.weight || 0, g.bw.proteinPerKg, g.bw.fatPerKg) };
     return { calories: cal, carbs: cal * g.carbs / 100 / 4, fat: cal * g.fat / 100 / 9, protein: cal * g.protein / 100 / 4 };
   }
 
@@ -536,13 +542,23 @@
   const gSum = el('small', { class: 'hint' });
   const gMacroLabel = el('div', { class: 'eyebrow g-macro-label' });
   let gMode = 'pct';
-  const gModeBtns = Object.fromEntries([['pct', '%'], ['grams', 'Grams']].map(([mode, text]) =>
+  const gModeBtns = Object.fromEntries([['pct', '%'], ['grams', 'Grams'], ['bw', 'Body weight']].map(([mode, text]) =>
     [mode, el('button', { type: 'button', text, 'aria-pressed': 'false', onclick: () => setMacroMode(mode) })]));
   const weeklyLabel = field('Weekly goal', gWeekly), calLabel = field('Daily calorie goal (kcal)', gCal);
+  const gMacroRow = el('div', { class: 'row' }, ...MACROS.map(k => field(gMacroText[k], gPct[k])));
+  // Body-weight mode: protein and fat per kg, carbs get the calories that are left.
+  const gBwWeight = numInput('g-bw-weight', { min: '20', max: '400', step: '0.1' });
+  const gBwProtein = numInput('g-bw-protein', { min: '0', max: '5', step: '0.1' });
+  const gBwFat = numInput('g-bw-fat', { min: '0', max: '5', step: '0.01' });
+  const gBwOut = el('div', { class: 'bw-calc', 'aria-live': 'polite' });
+  const gBwPanel = el('div', { class: 'bw-panel' },
+    el('div', { class: 'row' }, field('Body weight (kg)', gBwWeight), field('Protein (g per kg)', gBwProtein), field('Fat (g per kg)', gBwFat)),
+    el('small', { class: 'hint', text: 'Protein is usually 1.5–2 g per kg. Protein and carbs have 4 kcal per gram, fat has 9.' }),
+    gBwOut);
   const gForm = el('form', {}, el('div', { class: 'dialog-top' }, el('h2', { text: 'Your goals' }), el('button', { type: 'button', 'aria-label': 'Close', text: '×', onclick: () => gDialog.close() })),
     el('label', { class: 'check' }, gAuto, 'Base my goal on maintenance calories'), gAutoHint, weeklyLabel, calLabel,
-    el('div', { class: 'g-macro-head' }, gMacroLabel, el('div', { class: 'g-mode', role: 'group', 'aria-label': 'Set macros in' }, gModeBtns.pct, gModeBtns.grams)),
-    el('div', { class: 'row' }, ...MACROS.map(k => field(gMacroText[k], gPct[k]))), gSum,
+    el('div', { class: 'g-macro-head' }, gMacroLabel, el('div', { class: 'g-mode', role: 'group', 'aria-label': 'Set macros in' }, gModeBtns.pct, gModeBtns.grams, gModeBtns.bw)),
+    gMacroRow, gBwPanel, gSum,
     el('button', { type: 'submit', class: 'primary', text: 'Save goals' }));
   const gDialog = el('dialog', { class: 'diary-dialog' }, gForm);
   document.body.append(gDialog);
@@ -552,12 +568,17 @@
     const m = maintenance();
     return Math.max(0, Math.round(gAuto.checked && m ? m.tdee + Number(gWeekly.value || 0) * 7700 / 7 : Number(gCal.value) || 2000));
   }
+  const bwForm = () => bwMacros(formCalories(), Number(gBwWeight.value) || 0, gBwProtein.value, gBwFat.value);
   function setMacroMode(mode) {
     if (mode === gMode) return;
     const cal = formCalories();
-    for (const k of MACROS) {
-      const v = Number(gPct[k].value) || 0;
-      gPct[k].value = mode === 'grams' ? Math.round(cal * v / 100 / KCAL_PER_G[k]) : (cal ? Math.round(v * KCAL_PER_G[k] / cal * 100) : 0);
+    if (mode !== 'bw') {
+      // Work out grams from the mode we are leaving, then show them in the new one.
+      const grams = gMode === 'bw' ? bwForm() : Object.fromEntries(MACROS.map(k => {
+        const v = Number(gPct[k].value) || 0;
+        return [k, gMode === 'grams' ? v : cal * v / 100 / KCAL_PER_G[k]];
+      }));
+      for (const k of MACROS) gPct[k].value = mode === 'grams' ? Math.round(grams[k]) : (cal ? Math.round(grams[k] * KCAL_PER_G[k] / cal * 100) : 0);
     }
     if (mode === 'pct') { // rounding can leave 99 or 101: settle the difference on carbs
       const total = MACROS.reduce((n, k) => n + Number(gPct[k].value), 0);
@@ -572,11 +593,25 @@
     if (!m) gAuto.checked = false;
     gAutoHint.textContent = m ? `Maintenance: ${kcal(m.tdee)} kcal/day` : 'Fill in the maintenance calculator on the diary page to use this.';
     weeklyLabel.hidden = !gAuto.checked; calLabel.hidden = gAuto.checked; gCal.required = !gAuto.checked;
-    const grams = gMode === 'grams';
+    const grams = gMode === 'grams', bw = gMode === 'bw';
     for (const [mode, b] of Object.entries(gModeBtns)) { b.classList.toggle('active', mode === gMode); b.setAttribute('aria-pressed', String(mode === gMode)); }
-    gMacroLabel.textContent = grams ? 'DAILY MACROS (GRAMS)' : 'MACRONUTRIENT SPLIT (% OF CALORIES)';
-    for (const k of MACROS) { gMacroText[k].textContent = grams ? `${MACRO_NAME[k]} (g)` : `${MACRO_NAME[k]} %`; gPct[k].max = grams ? '2000' : '100'; }
-    if (grams) {
+    gMacroLabel.textContent = bw ? 'MACROS FROM BODY WEIGHT' : grams ? 'DAILY MACROS (GRAMS)' : 'MACRONUTRIENT SPLIT (% OF CALORIES)';
+    gMacroRow.hidden = bw; gBwPanel.hidden = !bw;
+    for (const k of MACROS) { gPct[k].required = !bw; gMacroText[k].textContent = grams ? `${MACRO_NAME[k]} (g)` : `${MACRO_NAME[k]} %`; gPct[k].max = grams ? '2000' : '100'; }
+    gBwWeight.required = gBwProtein.required = gBwFat.required = bw;
+    if (bw) {
+      const cal = formCalories(), w = Number(gBwWeight.value) || 0, x = bwForm();
+      const pk = Number(gBwProtein.value) || 0, fk = Number(gBwFat.value) || 0;
+      const left = cal - x.protein * 4 - x.fat * 9;
+      const line = (name, how, g, kc) => el('div', { class: 'bw-line' }, el('span', { class: 'bw-name', text: name }), el('span', { class: 'bw-how', text: how }), el('strong', { text: `${r1(g)} g` }), el('span', { class: 'bw-kcal', text: `${kcal(kc)} kcal` }));
+      gBwOut.replaceChildren(
+        line('Protein', `${r1(w)} kg × ${pk} g`, x.protein, x.protein * 4),
+        line('Fat', `${r1(w)} kg × ${fk} g`, x.fat, x.fat * 9),
+        line('Carbs', `${kcal(Math.max(0, left))} kcal left ÷ 4`, x.carbs, x.carbs * 4),
+        el('div', { class: 'bw-line bw-total' }, el('span', { class: 'bw-name', text: 'Total' }), el('span', { class: 'bw-how', text: 'your calorie goal' }), el('span'), el('strong', { class: 'bw-kcal', text: `${kcal(cal)} kcal` })));
+      gSum.textContent = left < 0 ? `Protein and fat alone come to ${kcal(cal - left)} kcal, more than your ${kcal(cal)} kcal goal. Lower the g per kg or raise the calorie goal.` : '';
+      gSum.classList.toggle('bad', left < 0);
+    } else if (grams) {
       const fromMacros = MACROS.reduce((n, k) => n + (Number(gPct[k].value) || 0) * KCAL_PER_G[k], 0);
       gSum.textContent = `These add up to ${kcal(fromMacros)} kcal · your calorie goal is ${kcal(formCalories())} kcal`;
       gSum.classList.remove('bad');
@@ -590,15 +625,25 @@
   function openGoals() {
     const g = store.goals;
     gAuto.checked = !!g.auto; gWeekly.value = String(g.weekly || 0); gCal.value = Math.round(goals().calories);
-    gMode = g.macroMode === 'grams' && g.grams ? 'grams' : 'pct';
-    for (const k of MACROS) gPct[k].value = gMode === 'grams' ? g.grams[k] : g[k];
+    gMode = g.macroMode === 'grams' && g.grams ? 'grams' : g.macroMode === 'bw' && g.bw ? 'bw' : 'pct';
+    const now = goals();
+    for (const k of MACROS) gPct[k].value = gMode === 'grams' ? g.grams[k] : gMode === 'bw' ? Math.round(now[k]) : g[k];
+    gBwWeight.value = r1(Number(g.bw?.weight) || maintenance()?.weight || '') || '';
+    gBwProtein.value = g.bw?.proteinPerKg ?? 2; gBwFat.value = g.bw?.fatPerKg ?? 0.88;
     syncGoalsForm(); gDialog.showModal();
   }
   gForm.onsubmit = e => {
     e.preventDefault();
     const vals = Object.fromEntries(MACROS.map(k => [k, Math.max(0, Math.round(Number(gPct[k].value) || 0))]));
     const base = { auto: gAuto.checked, weekly: Number(gWeekly.value), calories: Math.round(Number(gCal.value) || store.goals.calories) };
-    if (gMode === 'grams') {
+    if (gMode === 'bw') {
+      const bw = { weight: r1(gBwWeight.value), proteinPerKg: Number(gBwProtein.value) || 0, fatPerKg: Number(gBwFat.value) || 0 };
+      if (!bw.weight) return toast('Enter your body weight');
+      // Also keep matching % values, for anything that only understands % (e.g. an older Telegram report).
+      const cal = formCalories(), x = bwForm();
+      const pct = cal ? Object.fromEntries(MACROS.map(k => [k, Math.round(x[k] * KCAL_PER_G[k] / cal * 100)])) : {};
+      store.goals = { ...store.goals, ...base, ...pct, macroMode: 'bw', bw };
+    } else if (gMode === 'grams') {
       if (!vals.carbs && !vals.fat && !vals.protein) return toast('Enter your macro goals in grams');
       store.goals = { ...store.goals, ...base, macroMode: 'grams', grams: vals };
     } else {
