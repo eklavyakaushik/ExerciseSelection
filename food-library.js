@@ -17,7 +17,7 @@ window.FOOD_LIBRARY = [
   { name: 'Soya Chunks (Fortune)', serving: '40 g (dry)', calories: 137, carbs: 12.6, fat: 0.4, protein: 21, aliases: ['soya', 'soyabean', 'nutrela', 'soya bari'] },
   { name: 'Sunflower seeds, unsalted', serving: '10 g', calories: 58, carbs: 1.3, fat: 5, protein: 1.9, aliases: ['surajmukhi beej', 'seeds'] },
   { name: 'Chia seeds', serving: '5 g', calories: 24, carbs: 0.4, fat: 1.5, protein: 0.8, aliases: ['seeds'] },
-  { name: 'Cashews, raw', serving: '6 g', calories: 33, carbs: 1.6, fat: 2.6, protein: 1.1, aliases: ['kaju', 'cashew'] },
+  { name: 'Cashews, raw', serving: '5 cashews (9 g)', calories: 50, carbs: 2.4, fat: 3.9, protein: 1.6, aliases: ['kaju', 'cashew'] },
   { name: 'Almonds, raw', serving: '6 almonds', calories: 42, carbs: 0.7, fat: 3.6, protein: 1.5, aliases: ['badam', 'almond'] },
   { name: 'Banana', serving: '1 medium (120 g)', calories: 107, carbs: 24.3, fat: 0.4, protein: 1.3, aliases: ['kela'] },
   { name: 'Raisins (kishmish)', serving: '10 g', calories: 30, carbs: 7.5, fat: 0, protein: 0.3, aliases: ['kishmish', 'kishmis', 'munakka'] },
