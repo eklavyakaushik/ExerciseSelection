@@ -10,7 +10,7 @@ window.FOOD_LIBRARY = [
   { name: 'Whey Cold Coffee (Avvatar)', serving: '1 scoop', calories: 137, carbs: 4.7, fat: 2, protein: 25, aliases: ['whey protein', 'protein shake', 'avvatar', 'cold coffee'] },
   { name: 'Pumpkin seeds', serving: '10 g', calories: 56, carbs: 1.5, fat: 4.6, protein: 2.4, aliases: ['kaddu ke beej', 'seeds'] },
   { name: 'Oats, raw (Quaker)', serving: '100 g', calories: 407, carbs: 58.5, fat: 9.5, protein: 11.8, aliases: ['quaker oats', 'oatmeal'] },
-  { name: 'Paneer (homemade)', serving: '150 g', calories: 398, carbs: 9.1, fat: 40.3, protein: 28.7, aliases: ['cottage cheese', 'ghar ka paneer'] },
+  { name: 'Paneer (homemade)', serving: '150 g', calories: 407, carbs: 3.8, fat: 31.5, protein: 27, aliases: ['cottage cheese', 'ghar ka paneer'] },
   { name: 'Basmati rice, raw', serving: '150 g (uncooked)', calories: 534, carbs: 116.7, fat: 1.7, protein: 10, aliases: ['chawal', 'rice'] },
   { name: 'Soya Chunks (Fortune)', serving: '40 g (dry)', calories: 137, carbs: 12.6, fat: 0.4, protein: 21, aliases: ['soya', 'soyabean', 'nutrela', 'soya bari'] },
   { name: 'Sunflower seeds, unsalted', serving: '10 g', calories: 58, carbs: 1.3, fat: 5, protein: 1.9, aliases: ['surajmukhi beej', 'seeds'] },
@@ -18,6 +18,6 @@ window.FOOD_LIBRARY = [
   { name: 'Cashews, raw', serving: '6 g', calories: 33, carbs: 1.6, fat: 2.6, protein: 1.1, aliases: ['kaju', 'cashew'] },
   { name: 'Almonds, raw', serving: '6 almonds', calories: 42, carbs: 0.7, fat: 3.6, protein: 1.5, aliases: ['badam', 'almond'] },
   { name: 'Banana', serving: '1 medium (120 g)', calories: 116, carbs: 25.2, fat: 0.3, protein: 0.9, aliases: ['kela'] },
-  { name: 'Raisins (Ziba)', serving: '10 g', calories: 18, carbs: 4.5, fat: 0, protein: 0, aliases: ['kishmish', 'kishmis', 'ziba'] },
+  { name: 'Raisins (kishmish)', serving: '10 g', calories: 30, carbs: 7.5, fat: 0, protein: 0.3, aliases: ['kishmish', 'kishmis', 'munakka'] },
   { name: 'Green beans, raw', serving: '50 g', calories: 12, carbs: 1.5, fat: 0.2, protein: 1, aliases: ['french beans', 'beans', 'phali'] },
 ];
