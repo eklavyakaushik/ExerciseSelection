@@ -6,6 +6,7 @@
 //   aliases  other names it should be found by (optional)
 window.FOOD_LIBRARY = [
   { name: 'Milk (Amul)', serving: '100 g', calories: 86, carbs: 5, fat: 6, protein: 3.1, aliases: ['milky milk', 'amul milk', 'doodh', 'full cream milk'] },
+  { name: 'Toned milk (Amul Taaza)', serving: '100 g', calories: 58, carbs: 4.7, fat: 3, protein: 3, aliases: ['toned milk', 'taaza', 'amul taaza', 'amul milk', 'milky milk', 'doodh', 'milk'] },
   { name: 'Roti (plain, no ghee)', serving: '1 roti (40 g)', calories: 102, carbs: 18, fat: 0.5, protein: 3.6, aliases: ['chapati', 'phulka', 'roti'] },
   { name: 'Roti with ghee (½ tsp)', serving: '1 roti (40 g) + ½ tsp ghee', calories: 125, carbs: 18, fat: 3, protein: 3.6, aliases: ['ghee roti', 'chapati', 'roti'] },
   { name: 'Roti with ghee (1 tsp)', serving: '1 roti (40 g) + 1 tsp ghee', calories: 147, carbs: 18, fat: 5.5, protein: 3.6, aliases: ['ghee roti', 'chapati', 'roti'] },
