@@ -26,4 +26,5 @@ window.FOOD_LIBRARY = [
   { name: 'Egg, whole (Henfruit)', serving: '1 egg (50 g)', calories: 82, carbs: 0.6, fat: 5.6, protein: 7.2, aliases: ['egg', 'anda', 'full egg', 'henfruit', 'raw egg', 'omelette'] },
   { name: 'Egg, boiled (Henfruit)', serving: '1 egg (50 g)', calories: 82, carbs: 0.6, fat: 5.6, protein: 7.2, aliases: ['boiled egg', 'egg', 'anda', 'ubla anda', 'henfruit'] },
   { name: 'Egg white, boiled (no yolk)', serving: '1 egg white (33 g)', calories: 17, carbs: 0.2, fat: 0.1, protein: 3.6, aliases: ['egg white', 'boiled egg white', 'egg', 'anda', 'safedi', 'without yolk', 'henfruit'] },
+  { name: 'Soy milk, unsweetened (So Good)', serving: '1 pack (200 ml)', calories: 77, carbs: 2.1, fat: 3.7, protein: 8.4, aliases: ['soy milk', 'soya milk', 'so good', 'sogood', 'soy', 'plant milk'] },
 ];
