@@ -368,13 +368,17 @@
   function renderResults() {
     const q = search.value.trim().toLowerCase();
     const mine = store.myFoods.map(f => ({ ...f, source: 'My food' }));
-    const recent = recentFoods().filter(r => !mine.some(m => m.name.toLowerCase() === r.name.toLowerCase() && m.serving === r.serving));
-    // A library food you have logged shows up as recent: keep its other names so "kaju" still finds it.
-    const libAliases = new Map((window.FOOD_LIBRARY || []).map(f => [f.name.toLowerCase(), f.aliases || []]));
-    for (const f of [...mine, ...recent]) if (!f.aliases && libAliases.has(f.name.toLowerCase())) f.aliases = libAliases.get(f.name.toLowerCase());
+    // A library food you have logged shows up once, as recent, with the library's current serving, values and other names
+    // (so an entry logged before the library changed, e.g. "6 almonds" vs "6 almonds (7 g)", is not listed twice).
+    const libByName = new Map((window.FOOD_LIBRARY || []).map(f => [f.name.toLowerCase(), f]));
+    const fromLib = (f, source) => ({ name: f.name, serving: f.serving, aliases: f.aliases || [], base: Object.fromEntries(KEYS.map(k => [k, Number(f[k]) || 0])), source });
+    const recent = recentFoods()
+      .map(r => libByName.has(r.name.toLowerCase()) ? fromLib(libByName.get(r.name.toLowerCase()), 'Recent') : r)
+      .filter((r, i, arr) => arr.findIndex(x => x.name.toLowerCase() === r.name.toLowerCase() && x.serving === r.serving) === i)
+      .filter(r => !mine.some(m => m.name.toLowerCase() === r.name.toLowerCase() && m.serving === r.serving));
+    for (const f of mine) if (!f.aliases && libByName.has(f.name.toLowerCase())) f.aliases = libByName.get(f.name.toLowerCase()).aliases || [];
     const seen = new Set([...mine, ...recent].map(f => `${f.name}|${f.serving}`.toLowerCase()));
-    const library = (window.FOOD_LIBRARY || []).filter(f => !seen.has(`${f.name}|${f.serving}`.toLowerCase()))
-      .map(f => ({ name: f.name, serving: f.serving, aliases: f.aliases || [], base: Object.fromEntries(KEYS.map(k => [k, Number(f[k]) || 0])), source: 'Library' }));
+    const library = (window.FOOD_LIBRARY || []).filter(f => !seen.has(`${f.name}|${f.serving}`.toLowerCase())).map(f => fromLib(f, 'Library'));
     const hit = f => !q || f.name.toLowerCase().includes(q) || (f.aliases || []).some(a => a.toLowerCase().includes(q));
     // Your own foods first; with no search text, the library waits until you type.
     const all = [...mine, ...recent].filter(hit).concat(q ? library.filter(hit) : []).slice(0, 40);
