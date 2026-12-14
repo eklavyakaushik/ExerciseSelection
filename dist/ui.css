@@ -416,33 +416,8 @@ aside{position:fixed}
 /* iPhone zooms in on any text box under 16px when you tap it; keep them at 16px on phones. */
 @media (max-width:800px),(pointer:coarse){input,select,textarea{font-size:16px!important}}
 
-/* Day plan + "Finish today" suggestions */
-.plan-card>summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-.plan-card>summary::-webkit-details-marker{display:none}
-.plan-card>summary h3{margin:0}
-.plan-card>summary::after{content:'+';font:400 22px Manrope;color:var(--teal);transition:transform .25s var(--ease)}
-.plan-card[open]>summary::after{transform:rotate(45deg)}
-.plan-meta{margin-left:auto;font-size:12px;color:var(--muted)}
-.plan-note{color:var(--muted);font-size:13px;margin:12px 0 0}
-.plan-total{color:var(--muted);font-size:12px;margin:12px 0 10px}
-.plan-meals{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
-.plan-meal{border:1px solid var(--line);border-radius:var(--r-sm);background:var(--inset);padding:10px 12px}
-.plan-meal-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
-.plan-meal-head small{color:var(--muted);font-size:11px}
-.plan-meal-head .link-btn,.plan-tick{margin-left:auto;font-size:11px;padding:4px 10px}
-.plan-tick{color:var(--teal)}
-.plan-item{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
-.plan-item label{flex:1;min-width:0;display:flex;align-items:center;gap:10px;cursor:pointer;margin:0}
-.plan-item input{width:18px;height:18px;flex:none;accent-color:var(--teal);margin:0}
-.plan-item span{min-width:0}
-.plan-item strong{display:block;font-size:13px;font-weight:600}
-.plan-item small{display:block;color:var(--muted);font-size:11px}
-.plan-item b{font-size:12px;color:var(--teal);font-variant-numeric:tabular-nums}
-.plan-item.on strong{text-decoration:line-through;color:var(--muted)}
-.plan-item .delete{flex:none;border:0;background:none;color:var(--dim);font-size:18px;line-height:1;border-radius:8px;width:28px;height:28px;padding:0}
-.plan-item .delete:hover{color:var(--danger);background:color-mix(in srgb,var(--danger) 12%,transparent)}
-.plan-actions .danger{width:auto;margin-top:0}
-.plan-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+/* Meal ideas: foods that fit what is left of today */
+.fill-note{color:var(--muted);font-size:13px;margin:12px 0 0}
 .fill-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
 .fill-head h3{margin:0}
 .fill-left{display:flex;flex-wrap:wrap;gap:6px}
@@ -459,5 +434,7 @@ aside{position:fixed}
 .fill-foods li strong{color:var(--text);font-weight:600}
 .fill-foods small{display:block;margin-top:4px;color:var(--teal);font-size:11px}
 .fill-combo .secondary{flex:none}
-.fill-meal{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:var(--muted)}
+.fill-for{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin-top:12px}
+.fill-for small{color:var(--muted);font-size:12px}
+.fill-meal{display:flex;align-items:center;gap:8px;margin:0;font-size:12px;color:var(--muted)}
 .fill-meal select{width:auto;padding:6px 10px}

@@ -21,8 +21,7 @@
     if (saved && typeof saved === 'object') store = { ...store, ...saved, goals: { ...store.goals, ...(saved.goals || {}) } };
   } catch {}
   for (const k of ['water', 'notes', 'completed']) if (!store[k] || typeof store[k] !== 'object' || Array.isArray(store[k])) store[k] = {};
-  for (const k of ['burned', 'myFoods', 'templates', 'plan']) if (!Array.isArray(store[k])) store[k] = [];
-  if (!store.planDone || typeof store.planDone !== 'object' || Array.isArray(store.planDone)) store.planDone = {};
+  for (const k of ['burned', 'myFoods', 'templates']) if (!Array.isArray(store[k])) store[k] = [];
 
   function persist() {
     try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { toast('Storage unavailable. Export your data before closing.'); }
@@ -132,9 +131,8 @@
   const notesWrap = el('div', { class: 'diary-card diary-notes' }, el('h3', { text: "Today's food notes" }), notesArea);
   const completeWrap = el('div', { class: 'diary-complete' });
   const goalsCalc = el('details', { class: 'diary-card diary-calc' }, el('summary', { text: 'Maintenance calorie calculator' }));
-  const planWrap = el('details', { class: 'diary-card plan-card', open: true });
   const fillWrap = el('div', { class: 'diary-card fill-card' });
-  root.append(planWrap, fillWrap, mealsWrap, el('div', { class: 'diary-split' }, waterWrap, notesWrap), exerciseWrap, completeWrap, goalsCalc);
+  root.append(fillWrap, mealsWrap, el('div', { class: 'diary-split' }, waterWrap, notesWrap), exerciseWrap, completeWrap, goalsCalc);
 
   let notesTimer;
   notesArea.addEventListener('input', () => {
@@ -289,97 +287,21 @@
       el('button', { type: 'button', class: 'secondary', text: 'Make additional entries', onclick: () => { delete store.completed[d]; persist(); renderComplete(d); } })));
   }
 
-  // ---------- day plan + "fill the rest" suggestions ----------
-  // A food at an amount, shown the way you would say it: "2 eggs", "250 g", "2 × 1 rounded scoop (35 g)".
+  // ---------- meal ideas: foods that fit what is left of today ----------
+  // A food at an amount, shown the way you would say it: "2 eggs", "250 g", "2 rounded scoops (35 g)".
   const WEIGHT_SERVING = /^\s*\d+(?:\.\d+)?\s*(?:g|ml)(?![a-z])/i;
   function portion(food, servings) {
     const p = piecesOf(food.serving), g = gramsOf(food.serving);
     if (p) { const n = Math.max(1, Math.round(servings * p.n)); return { servings: n / p.n, text: piecesText(n, p), extra: { pieces: n } }; }
     if (g && WEIGHT_SERVING.test(food.serving)) { const grams = Math.max(1, Math.round(servings * g)); return { servings: grams / g, text: `${grams} g`, extra: { grams } }; }
-    const s = r1(servings);
+    const s = r1(servings), m = /^1 ([a-z]+(?: [a-z]+)?)(.*)$/i.exec(food.serving || '');
+    // "1 rounded scoop (35 g)" x2 -> "2 rounded scoops (35 g)"; "1 tbsp" x2 -> "2 tbsp".
+    if (s !== 1 && m) return { servings: s, text: `${s} ${/(s|tbsp|tsp)$/i.test(m[1]) ? m[1] : `${m[1]}s`}${m[2]}`, extra: {} };
     return { servings: s, text: s === 1 ? food.serving : `${s} × ${food.serving}`, extra: {} };
   }
   const macroLine = t => `${kcal(t.calories)} kcal · P ${Math.round(t.protein)} g · C ${Math.round(t.carbs)} g · F ${Math.round(t.fat)} g`;
   const timesBase = (food, s) => Object.fromEntries(KEYS.map(k => [k, (Number(food.base[k]) || 0) * s]));
   const libFood = f => ({ name: f.name, serving: f.serving, base: Object.fromEntries(KEYS.map(k => [k, Number(f[k]) || 0])) });
-
-  // Plan: one saved day of food. Ticking an item logs it to the day shown; unticking removes that entry again.
-  const doneFor = d => store.planDone[d] || {};
-  const planEntry = (d, item) => { const id = doneFor(d)[item.id]; return id && data.foods.find(f => f.id === id && f.date === d); };
-  function setPlanDone(d, item, on) {
-    const done = { ...doneFor(d) };
-    if (on && !planEntry(d, item)) done[item.id] = addEntry(item.meal, item, item.servings, item.extra || {}).id;
-    if (!on) { const e = planEntry(d, item); if (e) data.foods = data.foods.filter(f => f.id !== e.id); delete done[item.id]; }
-    if (Object.keys(done).length) store.planDone[d] = done; else delete store.planDone[d];
-    save(); persist(); render();
-  }
-  const planItem = (meal, food, servings) => { const p = portion(food, servings); return { id: crypto.randomUUID(), meal, name: food.name, serving: food.serving, base: { ...food.base }, servings: p.servings, extra: p.extra, text: p.text }; };
-  function planFromDay(d) {
-    const items = foodsFor(d).filter(f => !f.quick);
-    if (!items.length) return toast('Log the foods of a good day first, then save it as your plan');
-    if (store.plan.length && !confirm('Replace your current plan with the foods logged on this day?')) return;
-    store.plan = items.map(f => ({ id: crypto.randomUUID(), meal: f.meal, name: f.name, serving: f.serving || '1 serving', base: baseOf(f), servings: Number(f.servings) || 1,
-      extra: f.grams ? { grams: f.grams } : f.pieces ? { pieces: f.pieces } : {},
-      text: f.grams ? `${r1(f.grams)} g` : f.pieces ? piecesText(f.pieces, piecesOf(f.serving)) : portion(f, Number(f.servings) || 1).text }));
-    store.planDone = {};
-    persist(); toast('Saved as your day plan'); render();
-  }
-  // A starting plan from the food library: ~2,000 kcal, 156 g protein (2 g per kg at 78 kg).
-  const SAMPLE_PLAN = [
-    ['Breakfast', 'Oats, raw (Quaker)', 50, 'g'], ['Breakfast', 'Toned milk (Amul Taaza)', 250, 'g'], ['Breakfast', 'Banana', 1, 'piece'], ['Breakfast', 'Chia seeds (Pro V)', 5, 'g'],
-    ['Breakfast', 'Egg, boiled (Henfruit)', 2, 'piece'], ['Breakfast', 'Egg white, boiled (no yolk)', 3, 'piece'],
-    ['Lunch', 'Roti (plain, no ghee)', 2, 'piece'], ['Lunch', 'Soya Chunks (Fortune)', 40, 'g'], ['Lunch', 'Green beans, raw', 100, 'g'],
-    ['Snack', 'Whey Cold Coffee (Avvatar)', 2, 'serving'], ['Snack', 'Guava (amrood)', 200, 'g'], ['Snack', 'Soy milk, unsweetened (So Good)', 1, 'serving'],
-    ['Dinner', 'Paneer (homemade)', 100, 'g'], ['Dinner', 'Basmati rice, raw', 50, 'g']];
-  function loadSamplePlan() {
-    const lib = new Map((window.FOOD_LIBRARY || []).map(f => [f.name, libFood(f)]));
-    store.plan = SAMPLE_PLAN.filter(([, name]) => lib.has(name)).map(([meal, name, amount, unitName]) => {
-      const food = lib.get(name), p = piecesOf(food.serving), g = gramsOf(food.serving);
-      return planItem(meal, food, unitName === 'piece' ? amount / (p?.n || 1) : unitName === 'g' ? amount / (g || 1) : amount);
-    });
-    store.planDone = {};
-    persist(); toast('Sample plan loaded. Change it any time with "Save this day as my plan".'); render();
-  }
-  function renderPlan(d) {
-    const plan = store.plan, done = plan.filter(i => planEntry(d, i));
-    const total = sum(plan.map(i => timesBase(i, i.servings)));
-    planWrap.replaceChildren(el('summary', {}, el('h3', { text: 'Day plan' }),
-      el('span', { class: 'plan-meta', text: plan.length ? `${done.length} / ${plan.length} eaten · ${kcal(total.calories)} kcal planned` : 'Not set' })));
-    if (!plan.length) {
-      planWrap.append(el('p', { class: 'plan-note', text: 'Plan your day once, then tick each food off as you eat it: it goes straight into the diary below.' }),
-        el('div', { class: 'plan-actions' },
-          el('button', { type: 'button', class: 'primary', text: 'Load sample plan (~2,000 kcal, 156 g protein)', onclick: loadSamplePlan }),
-          el('button', { type: 'button', class: 'secondary', text: 'Save this day as my plan', onclick: () => planFromDay(d) })));
-      return;
-    }
-    const list = el('div', { class: 'plan-meals' });
-    for (const [meal, label] of MEALS) {
-      const items = plan.filter(i => i.meal === meal);
-      if (!items.length) continue;
-      const open = items.filter(i => !planEntry(d, i));
-      list.append(el('div', { class: 'plan-meal' },
-        el('div', { class: 'plan-meal-head' }, el('b', { text: label }), el('small', { text: `${kcal(sum(items.map(i => timesBase(i, i.servings))).calories)} kcal` }),
-          open.length ? el('button', { type: 'button', class: 'link-btn', text: 'Ate all', onclick: () => {
-            const all = { ...doneFor(d) };
-            for (const i of open) all[i.id] = addEntry(i.meal, i, i.servings, i.extra || {}).id;
-            store.planDone[d] = all; save(); persist(); render();
-          } }) : el('span', { class: 'plan-tick', text: '✓ done' })),
-        ...items.map(i => {
-          const on = !!planEntry(d, i), t = timesBase(i, i.servings);
-          return el('div', { class: `plan-item${on ? ' on' : ''}` },
-            el('label', {}, el('input', { type: 'checkbox', checked: on, onchange: e => setPlanDone(d, i, e.target.checked) }),
-              el('span', {}, el('strong', { text: i.name }), el('small', { text: `${i.text} · P ${r1(t.protein)} g` }))),
-            el('b', { text: `${kcal(t.calories)}` }),
-            el('button', { type: 'button', class: 'delete', title: 'Remove from plan', 'aria-label': `Remove ${i.name} from plan`, text: '×', onclick: () => {
-              store.plan = store.plan.filter(x => x.id !== i.id); persist(); render();
-            } }));
-        })));
-    }
-    planWrap.append(el('p', { class: 'plan-total', text: `Plan total: ${macroLine(total)}` }), list,
-      el('div', { class: 'plan-actions' },
-        el('button', { type: 'button', class: 'secondary', text: 'Save this day as my plan', onclick: () => planFromDay(d) }),
-        el('button', { type: 'button', class: 'secondary danger', text: 'Clear plan', onclick: () => { if (!confirm('Clear your day plan? Foods already in the diary stay.')) return; store.plan = []; store.planDone = {}; persist(); render(); } })));
-  }
 
   // Suggestions: small combos of library foods (and your own) that come closest to what is left of today's goal.
   function candidates() {
@@ -395,7 +317,7 @@
       // packs and scoops up to 2; and never more than ~600 kcal of one food.
       const weighed = g && WEIGHT_SERVING.test(f.serving);
       const step = p ? 1 / p.n : weighed ? (g >= 100 ? 50 : g) / g : 1;
-      const cap = p ? (f.base.calories / p.n < 30 ? 12 : 4) : weighed ? Math.floor(Math.min(300, g >= 100 ? 300 : g * (g <= 10 ? 3 : 2)) / (g * step)) : 2;
+      const cap = p ? (f.base.calories / p.n < 30 ? 12 : 4) : weighed ? Math.floor(Math.min(300, g >= 100 ? 300 : g * (g <= 10 ? 3 : 2)) / (g * step)) : /^\s*1\s+(tbsp|tsp)/i.test(f.serving) ? 1 : 2;
       const max = Math.min(cap, Math.floor(600 / (f.base.calories * step)));
       if (max >= 1) out.push({ food: f, step, max });
     }
@@ -446,33 +368,45 @@
     }
     return out;
   }
+  // Meal ideas: what is left of today's goal is shared out over the meals not logged yet, from the chosen meal on;
+  // the last open meal gets everything that is left, so its ideas finish the day.
+  const ORDER = ['Breakfast', 'Lunch', 'Snack', 'Dinner'];
   let fillMeal = '';
   function renderFill(d) {
-    const g = goals(), t = sum(foodsFor(d));
+    const g = goals(), entries = foodsFor(d), t = sum(entries);
     const burned = store.burned.filter(b => b.date === d).reduce((n, b) => n + b.calories, 0);
     const left = { calories: g.calories + burned - t.calories, protein: g.protein - t.protein, carbs: g.carbs - t.carbs, fat: g.fat - t.fat };
     const chips = el('div', { class: 'fill-left' }, ...[['calories', 'kcal', ''], ['protein', 'g', 'P'], ['carbs', 'g', 'C'], ['fat', 'g', 'F']].map(([k, u, l]) =>
       el('span', { class: `fill-chip m-${k}${left[k] < 0 ? ' over' : ''}` }, l ? `${l} ` : '', el('b', { text: k === 'calories' ? kcal(Math.abs(left[k])) : String(Math.round(Math.abs(left[k]))) }), ` ${u} ${left[k] < 0 ? 'over' : 'left'}`)));
-    fillWrap.replaceChildren(el('div', { class: 'fill-head' }, el('h3', { text: 'Finish today' }), chips));
+    fillWrap.replaceChildren(el('div', { class: 'fill-head' }, el('h3', { text: 'Meal ideas' }), chips));
     if (left.calories < 80) {
       const msg = left.protein > 10 ? `Calories are done, but you are ${Math.round(left.protein)} g protein short. Egg whites (17 kcal, 3.6 g protein each) are the leanest fix.` : 'You have hit today\'s goal. Nothing more needed.';
-      return fillWrap.append(el('p', { class: 'plan-note', text: msg }));
+      return fillWrap.append(el('p', { class: 'fill-note', text: msg }));
     }
-    if (left.calories > 1200) return fillWrap.append(el('p', { class: 'plan-note', text: 'Once less than 1,200 kcal is left, foods that fit what remains will show up here.' }));
-    if (!fillMeal || !MEALS.some(([m]) => m === fillMeal)) { const h = new Date().getHours(); fillMeal = h < 11 ? 'Breakfast' : h < 16 ? 'Lunch' : h < 19 ? 'Snack' : 'Dinner'; }
-    const mealPick = el('select', { 'aria-label': 'Add suggestions to meal', onchange: e => { fillMeal = e.target.value; } }, ...MEALS.map(([v, l]) => el('option', { value: v, text: l, selected: v === fillMeal })));
+    const logged = new Set(entries.map(f => f.meal));
+    if (!ORDER.includes(fillMeal)) {
+      const h = new Date().getHours(), byTime = h < 11 ? 'Breakfast' : h < 16 ? 'Lunch' : h < 19 ? 'Snack' : 'Dinner';
+      fillMeal = ORDER.slice(ORDER.indexOf(byTime)).find(m => !logged.has(m)) || byTime;
+    }
+    const open = ORDER.slice(ORDER.indexOf(fillMeal) + 1).filter(m => !logged.has(m)).length + 1;
+    const target = Object.fromEntries(KEYS.map(k => [k, Math.max(0, left[k]) / open]));
+    const mealPick = el('select', { 'aria-label': 'Meal to suggest for', onchange: e => { fillMeal = e.target.value; renderFill(d); } },
+      ...ORDER.map(m => el('option', { value: m, text: mealLabel(m), selected: m === fillMeal })));
+    fillWrap.append(el('div', { class: 'fill-for' }, el('label', { class: 'fill-meal' }, 'Ideas for ', mealPick),
+      el('small', { text: open > 1 ? `About ${macroLine(target)}: what is left, shared over ${open} meals not logged yet` : `${macroLine(target)}: this finishes today` })));
     const list = el('div', { class: 'fill-list' });
-    for (const s of suggest(left, candidates())) {
+    for (const s of suggest(target, candidates())) {
       list.append(el('div', { class: 'fill-combo' },
         el('div', { class: 'fill-foods' }, el('ul', {}, ...s.items.map(i => el('li', {}, el('strong', { text: i.food.name }), ` · ${i.text}`))),
           el('small', { text: macroLine(s.total) })),
-        el('button', { type: 'button', class: 'secondary', text: 'Add', 'aria-label': 'Add these foods to the diary', onclick: () => {
+        el('button', { type: 'button', class: 'secondary', text: 'Add', 'aria-label': `Add these foods to ${mealLabel(fillMeal)}`, onclick: () => {
           for (const i of s.items) addEntry(fillMeal, i.food, i.servings, i.extra);
           if (save()) toast(`Added to ${mealLabel(fillMeal)}`);
+          fillMeal = '';
           render();
         } })));
     }
-    fillWrap.append(list, el('label', { class: 'fill-meal' }, 'Add to ', mealPick));
+    fillWrap.append(list);
   }
 
   function render() {
@@ -481,7 +415,7 @@
     const today = localDate();
     const rel = d === today ? 'Today' : d === shift(today, -1) ? 'Yesterday' : d === shift(today, 1) ? 'Tomorrow' : '';
     nav.label.replaceChildren(rel ? el('b', { text: rel }) : '', parse(d).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }));
-    renderSummary(d); renderPlan(d); renderFill(d); renderMeals(d); renderExercise(d); renderWater(d); renderComplete(d);
+    renderSummary(d); renderFill(d); renderMeals(d); renderExercise(d); renderWater(d); renderComplete(d);
     if (document.activeElement !== notesArea) notesArea.value = store.notes[d] || '';
   }
   window.renderDiary = render;
