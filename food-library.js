@@ -14,6 +14,7 @@ window.FOOD_LIBRARY = [
   { name: 'Pumpkin seeds (Pro V)', serving: '10 g', calories: 63, carbs: 0.4, fat: 5, protein: 3.9, aliases: ['pumpkin seeds', 'pro v', 'kaddu ke beej', 'seeds'] },
   { name: 'Oats, raw (Quaker)', serving: '100 g', calories: 407, carbs: 58.5, fat: 9.5, protein: 11.8, aliases: ['quaker oats', 'oatmeal'] },
   { name: 'Paneer (homemade)', serving: '150 g', calories: 407, carbs: 3.8, fat: 31.5, protein: 27, aliases: ['cottage cheese', 'ghar ka paneer'] },
+  { name: 'Paneer, high protein low fat (Milky Mist)', serving: '50 g', calories: 95, carbs: 3.4, fat: 3.5, protein: 12.5, aliases: ['paneer', 'milky mist', 'milkymist', 'low fat paneer', 'high protein paneer'] },
   { name: 'Basmati rice, raw', serving: '150 g (uncooked)', calories: 534, carbs: 116.7, fat: 1.7, protein: 10, aliases: ['chawal', 'rice'] },
   { name: 'Soya Chunks (Fortune)', serving: '40 g (dry)', calories: 137, carbs: 12.6, fat: 0.4, protein: 21, aliases: ['soya', 'soyabean', 'nutrela', 'soya bari'] },
   { name: 'Sunflower seeds (Pro V)', serving: '10 g', calories: 62, carbs: 0.2, fat: 5, protein: 3, aliases: ['sunflower seeds', 'pro v', 'surajmukhi beej', 'seeds'] },
