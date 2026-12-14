@@ -30,4 +30,5 @@ window.FOOD_LIBRARY = [
   { name: 'Soy milk, unsweetened (So Good)', serving: '1 pack (200 ml)', calories: 77, carbs: 2.1, fat: 3.7, protein: 8.4, aliases: ['soy milk', 'soya milk', 'so good', 'sogood', 'soy', 'plant milk'] },
   { name: 'Guava (amrood)', serving: '100 g', calories: 68, carbs: 8.9, fat: 1, protein: 2.6, aliases: ['guava', 'amrood', 'amrud', 'peru', 'fruit'] },
   { name: 'Rice cakes, brown rice + quinoa (HNA Foods)', serving: '3 rice cakes (28 g)', calories: 108, carbs: 20, fat: 1, protein: 2.8, aliases: ['rice cake', 'rice cakes', 'puffed rice cake', 'quinoa', 'hna', 'haim', 'organic rice cake'] },
+  { name: 'Rice cake, brown rice (Pintola)', serving: '1 rice cake (8 g)', calories: 30, carbs: 6, fat: 0.2, protein: 0.6, aliases: ['rice cake', 'rice cakes', 'pintola', 'brown rice cake', 'puffed rice cake'] },
 ];
