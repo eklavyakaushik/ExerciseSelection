@@ -131,7 +131,8 @@
   const notesWrap = el('div', { class: 'diary-card diary-notes' }, el('h3', { text: "Today's food notes" }), notesArea);
   const completeWrap = el('div', { class: 'diary-complete' });
   const goalsCalc = el('details', { class: 'diary-card diary-calc' }, el('summary', { text: 'Maintenance calorie calculator' }));
-  root.append(mealsWrap, el('div', { class: 'diary-split' }, waterWrap, notesWrap), exerciseWrap, completeWrap, goalsCalc);
+  const fillWrap = el('div', { class: 'diary-card fill-card' });
+  root.append(fillWrap, mealsWrap, el('div', { class: 'diary-split' }, waterWrap, notesWrap), exerciseWrap, completeWrap, goalsCalc);
 
   let notesTimer;
   notesArea.addEventListener('input', () => {
@@ -292,13 +293,135 @@
       el('button', { type: 'button', class: 'secondary', text: 'Make additional entries', onclick: () => { delete store.completed[d]; persist(); renderComplete(d); } })));
   }
 
+  // ---------- meal ideas: foods that fit what is left of today ----------
+  // A food at an amount, shown the way you would say it: "2 eggs", "250 g", "2 rounded scoops (35 g)".
+  const WEIGHT_SERVING = /^\s*\d+(?:\.\d+)?\s*(?:g|ml)(?![a-z])/i;
+  function portion(food, servings) {
+    const p = piecesOf(food.serving), g = gramsOf(food.serving);
+    if (p) { const n = Math.max(1, Math.round(servings * p.n)); return { servings: n / p.n, text: piecesText(n, p), extra: { pieces: n } }; }
+    if (g && WEIGHT_SERVING.test(food.serving)) { const grams = Math.max(1, Math.round(servings * g)); return { servings: grams / g, text: `${grams} g`, extra: { grams } }; }
+    const s = r1(servings), m = /^1 ([a-z]+(?: [a-z]+)?)(.*)$/i.exec(food.serving || '');
+    // "1 rounded scoop (35 g)" x2 -> "2 rounded scoops (35 g)"; "1 tbsp" x2 -> "2 tbsp".
+    if (s !== 1 && m) return { servings: s, text: `${s} ${/(s|tbsp|tsp)$/i.test(m[1]) ? m[1] : `${m[1]}s`}${m[2]}`, extra: {} };
+    return { servings: s, text: s === 1 ? food.serving : `${s} × ${food.serving}`, extra: {} };
+  }
+  const macroLine = t => `${kcal(t.calories)} kcal · P ${Math.round(t.protein)} g · C ${Math.round(t.carbs)} g · F ${Math.round(t.fat)} g`;
+  const timesBase = (food, s) => Object.fromEntries(KEYS.map(k => [k, (Number(food.base[k]) || 0) * s]));
+  const libFood = f => ({ name: f.name, serving: f.serving, base: Object.fromEntries(KEYS.map(k => [k, Number(f[k]) || 0])) });
+
+  // Suggestions: small combos of library foods (and your own) that come closest to what is left of today's goal.
+  function candidates() {
+    const seen = new Set(), out = [];
+    const all = [...(window.FOOD_LIBRARY || []).map(libFood), ...store.myFoods.filter(f => f.base && !f.quick).map(f => ({ name: f.name, serving: f.serving || '1 serving', base: f.base }))];
+    for (const f of all) {
+      const sig = KEYS.map(k => r1(f.base[k])).join('|');
+      if (!(f.base.calories > 0) || seen.has(f.name.toLowerCase()) || seen.has(sig)) continue;
+      seen.add(f.name.toLowerCase()); seen.add(sig);
+      const p = piecesOf(f.serving), g = gramsOf(f.serving);
+      // One step = 1 piece, a sensible weight, or 1 serving. Keep amounts to what people really eat:
+      // light pieces (egg whites, nuts) up to 12, others up to 4; weighed foods up to 2-3 of their serving (300 g at most);
+      // packs and scoops up to 2; and never more than ~600 kcal of one food.
+      const weighed = g && WEIGHT_SERVING.test(f.serving);
+      const step = p ? 1 / p.n : weighed ? (g >= 100 ? 50 : g) / g : 1;
+      const cap = p ? (f.base.calories / p.n < 30 ? 12 : 4) : weighed ? Math.floor(Math.min(300, g >= 100 ? 300 : g * (g <= 10 ? 3 : 2)) / (g * step)) : /^\s*1\s+(tbsp|tsp)/i.test(f.serving) ? 1 : 2;
+      const max = Math.min(cap, Math.floor(600 / (f.base.calories * step)));
+      if (max >= 1) out.push({ food: f, step, max });
+    }
+    return out;
+  }
+  function suggest(left, cands) {
+    const T = Object.fromEntries(KEYS.map(k => [k, Math.max(0, left[k])]));
+    const loss = t => {
+      const cal = (t.calories - T.calories) / Math.max(T.calories, 100);
+      const pro = (t.protein - T.protein) / Math.max(T.protein, 15);
+      const carb = (t.carbs - T.carbs) / Math.max(T.carbs, 20);
+      const fat = (t.fat - T.fat) / Math.max(T.fat, 10);
+      return (cal > 0 ? 5 : 1.5) * cal * cal + (pro < 0 ? 2.5 : 0.4) * pro * pro + 0.6 * carb * carb + (fat > 0 ? 1.2 : 0.4) * fat * fat;
+    };
+    const totalOf = combo => sum([...combo].map(([c, n]) => timesBase(c.food, c.step * n)));
+    const combos = [];
+    for (const seed of cands) {
+      const combo = new Map([[seed, 1]]);
+      let best = loss(totalOf(combo));
+      for (let round = 0; round < 30; round++) {
+        let pick = null;
+        for (const c of cands) {
+          const n = combo.get(c) || 0;
+          if (n >= c.max || (!n && combo.size >= 3)) continue;
+          combo.set(c, n + 1);
+          const l = loss(totalOf(combo));
+          if (l < best - 1e-6) { best = l; pick = c; }
+          if (n) combo.set(c, n); else combo.delete(c);
+        }
+        if (!pick) break;
+        combo.set(pick, (combo.get(pick) || 0) + 1);
+      }
+      combos.push({ combo, loss: best, total: totalOf(combo) });
+    }
+    // Best first. First pass: each suggestion leans on a different main protein, so they are real alternatives;
+    // second pass tops up to three with other close fits.
+    combos.sort((a, b) => a.loss - b.loss);
+    const out = [], usedSets = new Set(), usedMain = new Set(), worst = combos.length ? combos[0].loss * 2 + 0.05 : 0;
+    const amountOf = (c, n, k) => c.food.base[k] * c.step * n;
+    for (const pass of [1, 2]) for (const s of combos) {
+      if (out.length === 3 || (pass === 2 && s.loss > worst)) break;
+      const items = [...s.combo].sort((a, b) => amountOf(...b, 'calories') - amountOf(...a, 'calories'));
+      const key = items.map(([c]) => c.food.name).sort().join('|');
+      const main = [...s.combo].sort((a, b) => amountOf(...b, 'protein') - amountOf(...a, 'protein'))[0][0].food.name;
+      if (usedSets.has(key) || (pass === 1 && usedMain.has(main))) continue;
+      usedSets.add(key); usedMain.add(main);
+      out.push({ ...s, items: items.map(([c, n]) => ({ food: c.food, ...portion(c.food, c.step * n) })) });
+    }
+    return out;
+  }
+  // Meal ideas: what is left of today's goal is shared out over the meals not logged yet, from the chosen meal on;
+  // the last open meal gets everything that is left, so its ideas finish the day.
+  const ORDER = ['Breakfast', 'Lunch', 'Snack', 'Dinner'];
+  let fillMeal = '';
+  function renderFill(d) {
+    const g = goals(), entries = foodsFor(d), t = sum(entries);
+    const burned = store.burned.filter(b => b.date === d).reduce((n, b) => n + b.calories, 0);
+    const left = { calories: g.calories + burned - t.calories, protein: g.protein - t.protein, carbs: g.carbs - t.carbs, fat: g.fat - t.fat };
+    const chips = el('div', { class: 'fill-left' }, ...[['calories', 'kcal', ''], ['protein', 'g', 'P'], ['carbs', 'g', 'C'], ['fat', 'g', 'F']].map(([k, u, l]) =>
+      el('span', { class: `fill-chip m-${k}${left[k] < 0 ? ' over' : ''}` }, l ? `${l} ` : '', el('b', { text: k === 'calories' ? kcal(Math.abs(left[k])) : String(Math.round(Math.abs(left[k]))) }), ` ${u} ${left[k] < 0 ? 'over' : 'left'}`)));
+    fillWrap.replaceChildren(el('div', { class: 'fill-head' }, el('h3', { text: 'Meal ideas' }), chips));
+    if (left.calories < 80) {
+      const msg = left.protein > 10 ? `Calories are done, but you are ${Math.round(left.protein)} g protein short. Egg whites (17 kcal, 3.6 g protein each) are the leanest fix.` : 'You have hit today\'s goal. Nothing more needed.';
+      return fillWrap.append(el('p', { class: 'fill-note', text: msg }));
+    }
+    const logged = new Set(entries.map(f => f.meal));
+    if (!ORDER.includes(fillMeal)) {
+      const h = new Date().getHours(), byTime = h < 11 ? 'Breakfast' : h < 16 ? 'Lunch' : h < 19 ? 'Snack' : 'Dinner';
+      fillMeal = ORDER.slice(ORDER.indexOf(byTime)).find(m => !logged.has(m)) || byTime;
+    }
+    const open = ORDER.slice(ORDER.indexOf(fillMeal) + 1).filter(m => !logged.has(m)).length + 1;
+    const target = Object.fromEntries(KEYS.map(k => [k, Math.max(0, left[k]) / open]));
+    const mealPick = el('select', { 'aria-label': 'Meal to suggest for', onchange: e => { fillMeal = e.target.value; renderFill(d); } },
+      ...ORDER.map(m => el('option', { value: m, text: mealLabel(m), selected: m === fillMeal })));
+    fillWrap.append(el('div', { class: 'fill-for' }, el('label', { class: 'fill-meal' }, 'Ideas for ', mealPick),
+      el('small', { text: open > 1 ? `About ${macroLine(target)}: what is left, shared over ${open} meals not logged yet` : `${macroLine(target)}: this finishes today` })));
+    const list = el('div', { class: 'fill-list' });
+    for (const s of suggest(target, candidates())) {
+      list.append(el('div', { class: 'fill-combo' },
+        el('div', { class: 'fill-foods' }, el('ul', {}, ...s.items.map(i => el('li', {}, el('strong', { text: i.food.name }), ` · ${i.text}`))),
+          el('small', { text: macroLine(s.total) })),
+        el('button', { type: 'button', class: 'secondary', text: 'Add', 'aria-label': `Add these foods to ${mealLabel(fillMeal)}`, onclick: () => {
+          for (const i of s.items) addEntry(fillMeal, i.food, i.servings, i.extra);
+          if (save()) toast(`Added to ${mealLabel(fillMeal)}`);
+          fillMeal = '';
+          render();
+        } })));
+    }
+    fillWrap.append(list);
+  }
+
   function render() {
     const d = day();
     if (!dateInput.value) dateInput.value = d;
     const today = localDate();
     const rel = d === today ? 'Today' : d === shift(today, -1) ? 'Yesterday' : d === shift(today, 1) ? 'Tomorrow' : '';
     nav.label.replaceChildren(rel ? el('b', { text: rel }) : '', parse(d).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }));
-    renderSummary(d); renderMeals(d); renderExercise(d); renderWater(d); renderComplete(d);
+    renderSummary(d); renderFill(d); renderMeals(d); renderExercise(d); renderWater(d); renderComplete(d);
     if (document.activeElement !== notesArea) notesArea.value = store.notes[d] || '';
   }
   window.renderDiary = render;

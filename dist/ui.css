@@ -437,3 +437,25 @@ aside{position:fixed}
 .tpl-total{margin:10px 0 12px;font-size:12px;color:var(--text)}
 .fd-pane .tpl-total+.primary{width:100%}
 .fd-pane .tpl-total~.secondary{width:100%;margin-top:8px}
+/* Meal ideas: foods that fit what is left of today */
+.fill-note{color:var(--muted);font-size:13px;margin:12px 0 0}
+.fill-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.fill-head h3{margin:0}
+.fill-left{display:flex;flex-wrap:wrap;gap:6px}
+.fill-chip{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:4px 10px;background:var(--inset)}
+.fill-chip b{color:var(--text)}
+.fill-chip.m-calories b{color:var(--teal)}
+.fill-chip.over{border-color:color-mix(in srgb,var(--danger) 50%,transparent)}
+.fill-chip.over b{color:var(--danger)}
+.fill-list{display:grid;gap:8px;margin-top:12px}
+.fill-combo{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--inset);padding:10px 12px}
+.fill-foods{flex:1;min-width:0}
+.fill-foods ul{margin:0;padding:0;list-style:none;font-size:13px}
+.fill-foods li{margin:1px 0;color:var(--muted)}
+.fill-foods li strong{color:var(--text);font-weight:600}
+.fill-foods small{display:block;margin-top:4px;color:var(--teal);font-size:11px}
+.fill-combo .secondary{flex:none}
+.fill-for{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin-top:12px}
+.fill-for small{color:var(--muted);font-size:12px}
+.fill-meal{display:flex;align-items:center;gap:8px;margin:0;font-size:12px;color:var(--muted)}
+.fill-meal select{width:auto;padding:6px 10px}
