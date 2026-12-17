@@ -192,8 +192,8 @@
     const list = el('div', { class: 'qt-menu', role: 'menu' },
       item('Quick add calories', () => openFood(meal, 'quick')),
       item('Copy from yesterday', () => { const n = copyMeal(shift(d, -1), d, meal); if (!n) return toast(`No ${mealLabel(meal).toLowerCase()} logged yesterday`); if (save()) toast(`Copied ${n} item${n > 1 ? 's' : ''} from yesterday`); render(); }),
-      item('Save meal as template', () => saveTemplate(meal, d)),
-      item('Add a template…', () => openFood(meal, 'templates')),
+      item('Save as one of my meals', () => saveTemplate(meal, d)),
+      item('Add one of my meals…', () => openFood(meal, 'templates')),
       item('Copy to tomorrow', () => { const n = copyMeal(d, shift(d, 1), meal); if (!n) return toast('Nothing to copy yet'); if (save()) toast(`Copied ${n} item${n > 1 ? 's' : ''} to tomorrow`); }),
       item('Clear this meal', () => { const n = foodsFor(d).filter(f => f.meal === meal).length; if (!n || !confirm(`Remove all ${n} item(s) from ${mealLabel(meal)}?`)) return; data.foods = data.foods.filter(f => !(f.date === d && f.meal === meal)); save(); render(); }));
     menu.append(list);
@@ -218,6 +218,12 @@
           ...numCells(f, 'n'),
           el('td', {}, el('button', { type: 'button', class: 'delete', title: 'Delete entry', 'aria-label': `Delete ${f.name}`, text: '×', onclick: () => { data.foods = data.foods.filter(x => x.id !== f.id); save(); render(); } }))));
       }
+      // Your saved meals for this meal: one tap adds the whole meal, at its saved amounts.
+      const mine = store.templates.filter(t => !t.meal || t.meal === meal);
+      if (mine.length) body.append(el('tr', { class: 'meal-saved' }, el('td', { colspan: '6' }, el('div', { class: 'saved-chips' },
+        ...mine.map(t => el('button', { type: 'button', class: 'saved-chip', title: `Add ${t.name}: ${t.items.map(i => i.name).join(', ')}`,
+          onclick: () => addSavedMeal(t, meal) }, `＋ ${t.name}`, el('small', { text: ` ${kcal(sum(t.items).calories)} kcal` }))),
+        el('button', { type: 'button', class: 'saved-edit', text: 'Change amounts', onclick: () => openFood(meal, 'templates') })))));
       const sub = sum(items);
       body.append(el('tr', { class: 'meal-foot' },
         el('td', {}, el('div', { class: 'meal-actions' }, el('button', { type: 'button', class: 'add-link', text: '＋ Add food', onclick: () => openFood(meal, 'search') }), quickTools(meal, d))),
@@ -453,35 +459,93 @@
   panes.create = createForm;
 
   // Templates pane: a saved set of foods added in one tap.
+  // ---------- my meals (saved meals; stored as store.templates) ----------
+  // Each item keeps how it was logged: grams ("50 g"), pieces ("2 eggs") or servings ("1 scoop").
+  const TPL_WEIGHED = /^\s*\d+(?:\.\d+)?\s*(?:g|ml)(?![a-z])/i; // "100 g", "150 g (uncooked)"; not "1 rounded scoop (35 g)"
+  const tplUnit = f => f.quick ? 'serving' : f.grams && gramsOf(f.serving) ? 'g' : piecesOf(f.serving) ? 'piece' : TPL_WEIGHED.test(f.serving || '') ? 'g' : 'serving';
+  const tplAmount = (f, u = tplUnit(f)) => u === 'piece' ? (f.pieces || Math.round((Number(f.servings) || 1) * piecesOf(f.serving).n))
+    : u === 'g' ? (f.grams || r1((Number(f.servings) || 1) * gramsOf(f.serving))) : r1(Number(f.servings) || 1);
+  const tplServings = (f, amount, u = tplUnit(f)) => u === 'piece' ? amount / piecesOf(f.serving).n : u === 'g' ? amount / gramsOf(f.serving) : amount;
+  const tplExtra = (f, amount, u = tplUnit(f)) => u === 'piece' ? { pieces: Math.round(amount) } : u === 'g' ? { grams: r1(amount) } : {};
+  const tplUnitText = (f, amount, u = tplUnit(f)) => u === 'piece' ? (amount === 1 ? piecesOf(f.serving).one : piecesOf(f.serving).many) : u === 'g' ? 'g' : '×';
+  // Log a saved meal; amounts[i] overrides item i's saved amount.
+  function addSavedMeal(t, meal, amounts) {
+    let n = 0;
+    t.items.forEach((f, i) => {
+      const amount = amounts ? amounts[i] : tplAmount(f);
+      if (!(amount > 0)) return;
+      addEntry(meal, f, tplServings(f, amount), { ...(f.quick ? { quick: true } : {}), ...tplExtra(f, amount) });
+      n++;
+    });
+    if (n && save()) toast(`Added "${t.name}" to ${mealLabel(meal)}`);
+    render();
+  }
   const tplList = el('div', { class: 'fd-results' });
-  const tplPane = el('div', { class: 'fd-pane' }, el('p', { text: 'Save a meal with Quick tools → "Save meal as template", then add it here in one tap.' }), tplList);
+  const tplEdit = el('div', { class: 'tpl-edit', hidden: true });
+  const tplIntro = el('p', { text: 'Your meals you eat often. Tap one to set the grams and add it. Save one from a meal in the diary: Quick tools → "Save as one of my meals".' });
+  const tplPane = el('div', { class: 'fd-pane' }, tplIntro, tplList, tplEdit);
   function renderTemplates() {
-    tplList.replaceChildren();
-    if (!store.templates.length) return tplList.append(el('p', { class: 'fd-empty', text: 'No templates yet.' }));
+    tplList.replaceChildren(); tplEdit.hidden = true; tplList.hidden = false; tplIntro.hidden = false;
+    if (!store.templates.length) return tplList.append(el('p', { class: 'fd-empty', text: 'No saved meals yet. Log your oats meal once, then Quick tools → "Save as one of my meals".' }));
     for (const t of store.templates) {
       const tot = sum(t.items);
       tplList.append(el('div', { class: 'fd-tpl' },
-        el('button', { type: 'button', class: 'fd-result', onclick: () => {
-          for (const f of t.items) addEntry(fd.meal, f, Number(f.servings) || 1, f.quick ? { quick: true } : {});
-          if (save()) toast(`Added "${t.name}" to ${mealLabel(fd.meal)}`);
-          foodDialog.close(); render();
-        } }, el('span', {}, el('strong', { text: t.name }), el('small', { text: t.items.map(f => f.name).join(', ') })), el('b', { text: `${kcal(tot.calories)} kcal` })),
-        el('button', { type: 'button', class: 'delete', 'aria-label': `Delete template ${t.name}`, text: '×', onclick: () => {
-          if (!confirm(`Delete template "${t.name}"?`)) return;
-          store.templates = store.templates.filter(x => x.id !== t.id); persist(); renderTemplates();
+        el('button', { type: 'button', class: 'fd-result', onclick: () => openTemplate(t) },
+          el('span', {}, el('strong', { text: t.name }), el('small', { text: t.items.map(f => `${f.name} ${tplAmount(f)}${tplUnit(f) === 'g' ? ' g' : tplUnit(f) === 'piece' ? '' : '×'}`).join(', ') })),
+          el('b', { text: `${kcal(tot.calories)} kcal` })),
+        el('button', { type: 'button', class: 'delete', 'aria-label': `Delete ${t.name}`, text: '×', onclick: () => {
+          if (!confirm(`Delete "${t.name}"? Foods already in the diary stay.`)) return;
+          store.templates = store.templates.filter(x => x.id !== t.id); persist(); renderTemplates(); render();
         } })));
     }
+  }
+  // One saved meal, with an amount box per food: change today's grams, add it, and optionally keep the new amounts.
+  function openTemplate(t) {
+    const inputs = t.items.map(f => numInput(`tpl-${crypto.randomUUID()}`, { min: '0', max: '5000', step: tplUnit(f) === 'serving' ? '0.25' : '1', value: String(tplAmount(f)) }));
+    const kcalCells = t.items.map(() => el('b'));
+    const total = el('p', { class: 'tpl-total' });
+    const amounts = () => inputs.map(i => Math.max(0, Number(i.value) || 0));
+    const update = () => {
+      const a = amounts();
+      const rows = t.items.map((f, i) => Object.fromEntries(KEYS.map(k => [k, (Number(f.base?.[k]) || 0) * tplServings(f, a[i])])));
+      rows.forEach((r, i) => { kcalCells[i].textContent = `${kcal(r.calories)} kcal`; });
+      const s = sum(rows);
+      total.textContent = `Total: ${kcal(s.calories)} kcal · P ${Math.round(s.protein)} g · C ${Math.round(s.carbs)} g · F ${Math.round(s.fat)} g`;
+    };
+    inputs.forEach(i => i.addEventListener('input', update));
+    tplList.hidden = true; tplIntro.hidden = true; tplEdit.hidden = false;
+    tplEdit.replaceChildren(
+      el('button', { type: 'button', class: 'link-btn tpl-back', text: '‹ All my meals', onclick: renderTemplates }),
+      el('h3', { class: 'tpl-name', text: t.name }),
+      ...t.items.map((f, i) => el('div', { class: 'tpl-row' },
+        el('span', { class: 'tpl-food' }, el('strong', { text: f.name }), tplUnit(f) === 'serving' ? el('small', { text: f.quick ? 'Calories only' : f.serving }) : null),
+        el('label', { class: 'tpl-amount' }, inputs[i], el('span', { text: tplUnitText(f, tplAmount(f)) })), kcalCells[i])),
+      total,
+      el('button', { type: 'button', class: 'primary tpl-add', text: 'Add to diary', onclick: () => { addSavedMeal(t, fd.meal, amounts()); foodDialog.close(); } }),
+      el('button', { type: 'button', class: 'secondary', text: 'Save these amounts to the meal', onclick: () => {
+        const a = amounts();
+        t.items = t.items.map((f, i) => {
+          const s = tplServings(f, a[i]), x = tplExtra(f, a[i]);
+          return { ...f, servings: s, grams: x.grams, pieces: x.pieces, ...Object.fromEntries(KEYS.map(k => [k, r1((Number(f.base?.[k]) || 0) * s)])) };
+        }).filter((f, i) => a[i] > 0);
+        persist(); toast(`Saved new amounts for "${t.name}"`); render(); openTemplate(t);
+      } }));
+    update();
+    setTimeout(() => inputs[0]?.focus());
   }
   panes.templates = tplPane;
   function saveTemplate(meal, d) {
     const items = foodsFor(d).filter(f => f.meal === meal);
-    if (!items.length) return toast(`Log some ${mealLabel(meal).toLowerCase()} first`);
-    const name = (prompt('Name this template', `My ${mealLabel(meal).toLowerCase()}`) || '').trim().slice(0, 60);
+    if (!items.length) return toast(`Log your ${mealLabel(meal).toLowerCase()} first, then save it`);
+    const name = (prompt('Name this meal, e.g. "Oats meal"', `My ${mealLabel(meal).toLowerCase()}`) || '').trim().slice(0, 60);
     if (!name) return;
-    const keep = items.map(f => ({ name: f.name, serving: f.serving || '1 serving', servings: Number(f.servings) || 1, base: baseOf(f), quick: f.quick || undefined, ...Object.fromEntries(KEYS.map(k => [k, f[k]])) }));
-    store.templates = store.templates.filter(t => t.name.toLowerCase() !== name.toLowerCase());
-    store.templates.unshift({ id: crypto.randomUUID(), name, items: keep });
-    persist(); toast(`Saved template "${name}"`);
+    const keep = items.map(f => ({ name: f.name, serving: f.serving || '1 serving', servings: Number(f.servings) || 1, base: baseOf(f), quick: f.quick || undefined,
+      grams: f.grams || undefined, pieces: f.pieces || undefined, ...Object.fromEntries(KEYS.map(k => [k, f[k]])) }));
+    const old = store.templates.find(t => t.name.toLowerCase() === name.toLowerCase());
+    if (old && !confirm(`Replace your saved "${old.name}"?`)) return;
+    store.templates = store.templates.filter(t => t !== old);
+    store.templates.unshift({ id: crypto.randomUUID(), name, meal, items: keep });
+    persist(); toast(`Saved "${name}". It now shows under ${mealLabel(meal)} for one-tap adding.`); render();
   }
 
   // Scan pane: barcode → Open Food Facts (free, public). Camera where the browser can read barcodes, typing everywhere.
@@ -530,7 +594,7 @@
   }
   scanForm.onsubmit = e => { e.preventDefault(); const c = scanCode.value.replace(/\D/g, ''); if (c.length < 6) return scanCode.reportValidity(); lookup(c); };
 
-  const tabDefs = [['search', 'Search'], ['quick', 'Quick add'], ['create', 'Create'], ['templates', 'Templates'], ['scan', 'Scan']];
+  const tabDefs = [['search', 'Search'], ['quick', 'Quick add'], ['create', 'Create'], ['templates', 'My meals'], ['scan', 'Scan']];
   const tabBtns = Object.fromEntries(tabDefs.map(([k, l]) => [k, el('button', { type: 'button', role: 'tab', text: l, onclick: () => showTab(k) })]));
   tabs.append(...Object.values(tabBtns));
   function showTab(k) {

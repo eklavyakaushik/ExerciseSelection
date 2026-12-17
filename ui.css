@@ -415,3 +415,25 @@ aside{position:fixed}
 
 /* iPhone zooms in on any text box under 16px when you tap it; keep them at 16px on phones. */
 @media (max-width:800px),(pointer:coarse){input,select,textarea{font-size:16px!important}}
+
+/* My meals: one-tap chips under each meal, and the amounts editor */
+.diary-table .meal-saved td{padding:6px 16px 0;border:0}
+.saved-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.saved-chip{border:1px solid color-mix(in srgb,var(--a2) 45%,transparent);background:color-mix(in srgb,var(--a2) 9%,transparent);color:var(--text);border-radius:999px;padding:6px 12px;font-size:12px;font-weight:600}
+.saved-chip small{color:var(--muted);font-weight:400}
+.saved-chip:hover{background:color-mix(in srgb,var(--a2) 18%,transparent)}
+.saved-edit{border:0;background:none;color:var(--muted);font-size:11px;text-decoration:underline;text-underline-offset:3px;padding:4px}
+.tpl-back{border:0;background:none;padding:0;margin-bottom:6px;font-size:12px;color:var(--teal)}
+.tpl-name{margin:4px 0 8px;font-size:17px}
+.tpl-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.tpl-food{flex:1;min-width:0}
+.tpl-food strong{display:block;font-size:13px}
+.tpl-food small{display:block;color:var(--muted);font-size:11px}
+.tpl-amount{display:flex;align-items:center;gap:6px;margin:0;flex:none;color:var(--muted);font-size:12px}
+.tpl-amount input{width:72px;margin:0;padding:8px 10px}
+.tpl-amount span{width:52px}
+.tpl-row>b{flex:none;min-width:58px;text-align:right;font-size:12px;color:var(--teal)}
+.tpl-edit .tpl-back{display:block}
+.tpl-total{margin:10px 0 12px;font-size:12px;color:var(--text)}
+.fd-pane .tpl-total+.primary{width:100%}
+.fd-pane .tpl-total~.secondary{width:100%;margin-top:8px}
